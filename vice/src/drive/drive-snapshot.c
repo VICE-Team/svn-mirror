@@ -361,15 +361,15 @@ int drive_snapshot_read_module(snapshot_t *s)
     char snap_module_name[8];
     uint32_t rotation_table_ptr[NUM_DISK_UNITS];
     int has_tde[NUM_DISK_UNITS];
-    CLOCK attach_clk[NUM_DISK_UNITS];
-    CLOCK detach_clk[NUM_DISK_UNITS];
-    CLOCK attach_detach_clk[NUM_DISK_UNITS];
+    CLOCK attach_clk[NUM_DISK_UNITS][NUM_DRIVES];
+    CLOCK detach_clk[NUM_DISK_UNITS][NUM_DRIVES];
+    CLOCK attach_detach_clk[NUM_DISK_UNITS][NUM_DRIVES];
     int sync_factor;
     drive_t *drive;
     diskunit_context_t *unit;
-    int half_track[NUM_DISK_UNITS];
+    int half_track[NUM_DISK_UNITS][NUM_DRIVES];
     int has_drives[NUM_DISK_UNITS];
-    unsigned int head_offset[NUM_DISK_UNITS];
+    unsigned int head_offset[NUM_DISK_UNITS][NUM_DRIVES];
 
     drive_gcr_data_writeback_all();
 
@@ -435,11 +435,11 @@ int drive_snapshot_read_module(snapshot_t *s)
                 DBG(("unit %i drive %d (%p)\n", unr + 8, dnr, (void *)drive));
 
                 if (0
-                    || SMR_CLOCK(m, &(attach_clk[unr])) < 0
+                    || SMR_CLOCK(m, &(attach_clk[unr][dnr])) < 0
                     || SMR_B_INT(m, (int *)&(drive->byte_ready_level)) < 0
                     || SMR_B_INT(m, &(unit->clock_frequency)) < 0
-                    || SMR_W_INT(m, &half_track[unr]) < 0
-                    || SMR_CLOCK(m, &(detach_clk[unr])) < 0
+                    || SMR_W_INT(m, &half_track[unr][dnr]) < 0
+                    || SMR_CLOCK(m, &(detach_clk[unr][dnr])) < 0
                     || SMR_B_INT(m, &(drive->extend_image_policy)) < 0
                     || SMR_DW_UINT(m, &(drive->GCR_head_offset)) < 0
                     || SMR_B(m, &(drive->GCR_read)) < 0
@@ -472,16 +472,16 @@ int drive_snapshot_read_module(snapshot_t *s)
                     || SMR_DW(m, &(drive->snap_cycle_index)) < 0
                     || SMR_CLOCK(m, &(drive->snap_ref_advance)) < 0
                     || SMR_DW(m, &(drive->snap_req_ref_cycles)) < 0
-                    || SMR_CLOCK(m, &(attach_detach_clk[unr])) < 0
+                    || SMR_CLOCK(m, &(attach_detach_clk[unr][dnr])) < 0
                     || SMR_B_INT(m, (int *)&(drive->byte_ready_edge)) < 0
                     || SMR_B_INT(m, (int *)&(drive->byte_ready_active)) < 0
                     ) {
                     snapshot_module_close(m);
                     return -1;
                 }
+                /* drive_set_half_track() below rescales the offset */
+                head_offset[unr][dnr] = drive->GCR_head_offset;
             }
-            /* drive_set_half_track() below rescales the offset */
-            head_offset[unr] = unit->drives[0]->GCR_head_offset;
         }
         snapshot_module_close(m);
         m = NULL;
@@ -596,43 +596,50 @@ int drive_snapshot_read_module(snapshot_t *s)
     }
 
     for (unr = 0; unr < NUM_DISK_UNITS; unr++) {
-        /* FIXME: what about the second drive of a unit? */
         unit = diskunit_context[unr];
-        drive = unit->drives[0];
 
         if (unit->type != DRIVE_TYPE_NONE) {
             DBG(("enable drive %d\n", 8 + unr));
             drive_enable(diskunit_context[unr]);
-            drive->attach_clk = attach_clk[unr];
-            drive->detach_clk = detach_clk[unr];
-            drive->attach_detach_clk = attach_detach_clk[unr];
+            /* the clocks are only in the snapshot with true drive emulation */
+            if (has_tde[unr]) {
+                for (dnr = 0; dnr < has_drives[unr]; dnr++) {
+                    drive = unit->drives[dnr];
+                    drive->attach_clk = attach_clk[unr][dnr];
+                    drive->detach_clk = detach_clk[unr][dnr];
+                    drive->attach_detach_clk = attach_detach_clk[unr][dnr];
+                }
+            }
         }
     }
 
     for (unr = 0; unr < NUM_DISK_UNITS; unr++) {
-        int side = 0;
         unit = diskunit_context[unr];
-        drive = unit->drives[0];
         /* FIXME: what about the current track in a virtual drive? */
         if (has_tde[unr]) {
-            if (unit->type == DRIVE_TYPE_1570
-                || unit->type == DRIVE_TYPE_1571
-                || unit->type == DRIVE_TYPE_1571CR) {
-                if (half_track[unr] > (DRIVE_HALFTRACKS_1571 + 1)) {
-                    side = 1;
-                    half_track[unr] -= DRIVE_HALFTRACKS_1571;
+            for (dnr = 0; dnr < has_drives[unr]; dnr++) {
+                int side = 0;
+                int ht = half_track[unr][dnr];
+
+                drive = unit->drives[dnr];
+                if (unit->type == DRIVE_TYPE_1570
+                    || unit->type == DRIVE_TYPE_1571
+                    || unit->type == DRIVE_TYPE_1571CR) {
+                    if (ht > (DRIVE_HALFTRACKS_1571 + 1)) {
+                        side = 1;
+                        ht -= DRIVE_HALFTRACKS_1571;
+                    }
                 }
+                DBG(("set half track for drive %d:%d\n", 8 + unr, dnr));
+                drive_set_half_track(ht, side, drive);
+                /* the stored head position belongs to the stored track already,
+                   it is a bit offset into the current track */
+                if (drive->GCR_current_track_size != 0
+                    && head_offset[unr][dnr] >= (drive->GCR_current_track_size << 3)) {
+                    return -1;
+                }
+                drive->GCR_head_offset = head_offset[unr][dnr];
             }
-            DBG(("set half track for drive %d\n", 8 + unr));
-            /* FIXME: what about the second drive of a unit? */
-            drive_set_half_track(half_track[unr], side, drive);
-            /* the stored head position belongs to the stored track already,
-               it is a bit offset into the current track */
-            if (drive->GCR_current_track_size != 0
-                && head_offset[unr] >= (drive->GCR_current_track_size << 3)) {
-                return -1;
-            }
-            drive->GCR_head_offset = head_offset[unr];
             resources_set_int("MachineVideoStandard", sync_factor);
         }
     }
