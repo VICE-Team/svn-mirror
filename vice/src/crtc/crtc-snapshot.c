@@ -221,6 +221,7 @@ int crtc_snapshot_read_module(snapshot_t * s)
     uint16_t w;
     uint8_t b;
     uint8_t major, minor;
+    int framelines;
 
     m = snapshot_module_open(s, snap_module_name, &major, &minor);
     if (m == NULL) {
@@ -401,7 +402,15 @@ int crtc_snapshot_read_module(snapshot_t * s)
         ef = -1;
     }
 
+    /* crtc_update_window() expects framelines to be the number of active lines,
+       but that is only actually true where it is usually called. At the point in
+       the frame where the snapshot is taken it's more likely to hold the total
+       number of lines of the previous frame instead, which is larger.
+       Temporarily calculate the expected value so we don't perma-grow the window. */
+    framelines = crtc.framelines;
+    crtc.framelines = crtc.regs[CRTC_REG_VDISP] * (crtc.regs[CRTC_REG_SCANLINE] + 1);
     crtc_update_window();
+    crtc.framelines = framelines;
 
     if (ef) {
         log_error(crtc.log, "Failed to load snapshot module %s",
