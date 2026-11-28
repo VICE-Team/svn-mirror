@@ -792,7 +792,11 @@ inline static void draw_mc_sprite_expanded(uint8_t *data_ptr, int n, uint32_t *c
     }
 
     if (delayed_load) {
-        mcsprmsk &= ~(1 << (22 - (sprite_xs >> 1) + delayed_shift));
+        int load_bit = 22 - (sprite_xs >> 1) + delayed_shift;
+
+        if (load_bit >= 0 && load_bit < 32) {
+            mcsprmsk &= ~(1U << load_bit);
+        }
     }
 
     /* Fixes for the "Repeated pixels" bug */
