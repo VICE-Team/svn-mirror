@@ -211,7 +211,7 @@ void spi_flash_write_clock(uint8_t value)
                         reset_input_shiftreg();
                     } else if (command == FLASH_CMD_READ_DATA) {
                         addr &= (spi_flash_size - 1);
-                        output_shiftreg = spi_flash_data[addr] << 24;
+                        output_shiftreg = (unsigned int)spi_flash_data[addr] << 24;
                         output_count = 8;
                         LOG(("reading byte: %02x %08x", output_shiftreg, addr));
                         addr++;
@@ -302,7 +302,7 @@ void spi_flash_write_clock(uint8_t value)
                         case FLASH_CMD_READ_DATA:
                             LOG(("got addr command FLASH_CMD_READ_DATA %08x", input_shiftreg));
                             addr = input_shiftreg & (spi_flash_size - 1);
-                            output_shiftreg = spi_flash_data[addr] << 24;
+                            output_shiftreg = (unsigned int)spi_flash_data[addr] << 24;
                             output_count = 8;
                             LOG(("reading byte: %02x %08x", output_shiftreg, addr));
                             addr++;
