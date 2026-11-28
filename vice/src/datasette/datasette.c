@@ -1438,6 +1438,11 @@ static int datasette_read_snapshot(int port, snapshot_t *s)
     snapshot_module_t *m;
     CLOCK alarm_clk;
 
+    /* changing a tape image reset the datasette state, so do it first */
+    if (tape_snapshot_read_module(port, s) < 0) {
+        return -1;
+    }
+
     m = snapshot_module_open(s, "DATASETTE",
                              &major_version, &minor_version);
     if (m == NULL) {
@@ -1495,5 +1500,5 @@ static int datasette_read_snapshot(int port, snapshot_t *s)
 
     snapshot_module_close(m);
 
-    return tape_snapshot_read_module(port, s);
+    return 0;
 }
