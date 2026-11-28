@@ -599,10 +599,15 @@ int drive_snapshot_read_module(snapshot_t *s)
         unit = diskunit_context[unr];
 
         if (unit->type != DRIVE_TYPE_NONE) {
+            /* drive_enable() resyncs stop_clk to the drive clock, keep the
+               one read from the snapshot */
+            CLOCK stop_clk = unit->cpu->stop_clk;
+
             DBG(("enable drive %d\n", 8 + unr));
             drive_enable(diskunit_context[unr]);
             /* the clocks are only in the snapshot with true drive emulation */
             if (has_tde[unr]) {
+                unit->cpu->stop_clk = stop_clk;
                 for (dnr = 0; dnr < has_drives[unr]; dnr++) {
                     drive = unit->drives[dnr];
                     drive->attach_clk = attach_clk[unr][dnr];
