@@ -307,8 +307,6 @@ static int dqbb_deactivate(void)
     lib_free(dqbb_ram);
     dqbb_ram = NULL;
 
-    export_remove(&export_res);
-
     return 0;
 }
 
@@ -322,6 +320,7 @@ static int set_dqbb_enabled(int value, void *param)
         if (dqbb_deactivate() < 0) {
             return -1;
         }
+        export_remove(&export_res);
         io_source_unregister(dqbb_io1_list_item);
         dqbb_io1_list_item = NULL;
         dqbb_enabled = 0;
