@@ -369,6 +369,7 @@ int drive_snapshot_read_module(snapshot_t *s)
     diskunit_context_t *unit;
     int half_track[NUM_DISK_UNITS];
     int has_drives[NUM_DISK_UNITS];
+    unsigned int head_offset[NUM_DISK_UNITS];
 
     drive_gcr_data_writeback_all();
 
@@ -404,6 +405,10 @@ int drive_snapshot_read_module(snapshot_t *s)
             || SMR_B_INT(m, &has_tde[unr]) < 0
             || SMR_B_INT(m, &has_drives[unr]) < 0
             ) {
+            snapshot_module_close(m);
+            return -1;
+        }
+        if (has_drives[unr] < 1 || has_drives[unr] > NUM_DRIVES) {
             snapshot_module_close(m);
             return -1;
         }
@@ -475,6 +480,8 @@ int drive_snapshot_read_module(snapshot_t *s)
                     return -1;
                 }
             }
+            /* drive_set_half_track() below rescales the offset */
+            head_offset[unr] = unit->drives[0]->GCR_head_offset;
         }
         snapshot_module_close(m);
         m = NULL;
@@ -619,6 +626,13 @@ int drive_snapshot_read_module(snapshot_t *s)
             DBG(("set half track for drive %d\n", 8 + unr));
             /* FIXME: what about the second drive of a unit? */
             drive_set_half_track(half_track[unr], side, drive);
+            /* the stored head position belongs to the stored track already,
+               it is a bit offset into the current track */
+            if (drive->GCR_current_track_size != 0
+                && head_offset[unr] >= (drive->GCR_current_track_size << 3)) {
+                return -1;
+            }
+            drive->GCR_head_offset = head_offset[unr];
             resources_set_int("MachineVideoStandard", sync_factor);
         }
     }
