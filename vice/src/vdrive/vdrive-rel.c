@@ -643,6 +643,7 @@ static int vdrive_rel_open_existing(vdrive_t *vdrive, unsigned int secondary)
     unsigned int track, sector, side, i, j, o;
     bufferinfo_t *p = &(vdrive->buffers[secondary]);
     uint8_t *slot;
+    int err;
 
     slot = p->slot;
 
@@ -660,7 +661,8 @@ static int vdrive_rel_open_existing(vdrive_t *vdrive, unsigned int secondary)
     /* Allocate memory for super side sector */
     p->super_side_sector = lib_malloc(256);
 
-    if (vdrive_read_sector(vdrive, p->super_side_sector, track, sector) != 0) {
+    err = vdrive_read_sector(vdrive, p->super_side_sector, track, sector);
+    if (err != 0) {
         log_error(vdrive_rel_log, "Cannot read side sector.");
         goto fail;
     }
@@ -716,12 +718,14 @@ static int vdrive_rel_open_existing(vdrive_t *vdrive, unsigned int secondary)
 
             o *= 256;
 
-            if (vdrive_read_sector(vdrive, &(p->side_sector[o]), track, sector) != 0) {
+            err = vdrive_read_sector(vdrive, &(p->side_sector[o]), track, sector);
+            if (err != 0) {
                 log_error(vdrive_rel_log, "Cannot read side sector.");
                 goto fail;
             }
             if (p->side_sector[o + OFFSET_SECTOR_NUM] != i) {
                 log_error(vdrive_rel_log, "Side sector number do not match.");
+                err = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
                 goto fail;
             }
 
@@ -737,6 +741,13 @@ static int vdrive_rel_open_existing(vdrive_t *vdrive, unsigned int secondary)
     return 0;
 
 fail:
+    /* pass read errors as-is, illegal t/s for everything else because
+       vdrive_read_sector returns NOT READY (74) for sectors outside the image */
+    if (err < CBMDOS_IPE_READ_ERROR_BNF || err > CBMDOS_IPE_DISK_ID_MISMATCH) {
+        err = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
+    }
+    vdrive_command_set_error(vdrive, err, track, sector);
+
     /* clean up allocations */
     vdrive_rel_shutdown_ss_buffers(vdrive, secondary);
     lib_free(p->slot);

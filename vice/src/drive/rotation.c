@@ -207,7 +207,7 @@ void rotation_table_set(uint32_t *rotation_table_ptr)
         rotation[dnr].fr_randcount = drive->snap_fr_randcount;
         rotation[dnr].filter_counter = drive->snap_filter_counter;
         rotation[dnr].filter_state = drive->snap_filter_state;
-        rotation[dnr].filter_last_state = drive->snap_filter_state;
+        rotation[dnr].filter_last_state = drive->snap_filter_last_state;
         rotation[dnr].write_flux = drive->snap_write_flux;
         rotation[dnr].PulseHeadPosition = drive->snap_PulseHeadPosition;
         rotation[dnr].xorShift32 = drive->snap_xorShift32;
