@@ -3194,7 +3194,7 @@ static int extract_cmd_common(int nargs, char **args, int geos)
                 }
             }
         }
-        if (buf[0] && buf[1]) {
+        if (buf[0] != 0) {
             track = buf[0];
             sector = buf[1];
         } else {
@@ -4327,7 +4327,7 @@ static int find_dir_entry(char *filename, int dnr, uint8_t *slot)
                 }
             }
         }
-        if (buf[0] && buf[1]) {
+        if (buf[0] != 0) {
             track = buf[0];
             sector = buf[1];
         } else {
