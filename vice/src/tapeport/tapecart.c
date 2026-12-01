@@ -1005,6 +1005,11 @@ static clock_t transmit_fast(clock_t delay,
                              transfer_ptr_t buffer, unsigned int length,
                              transfer_complete_t complete_callback)
 {
+    if (length == 0) {
+        /* the firmware sends no data at all for a length of 0 */
+        return dispatch_transfer_complete(complete_callback);
+    }
+
     transfer_remaining = length;
     transfer_ptr       = buffer;
     fasttx_state       = FASTTX_INIT;
@@ -1214,6 +1219,11 @@ static clock_t transmit_1bit(clock_t delay,
                              transfer_ptr_t buffer, unsigned int length,
                              transfer_complete_t complete_callback)
 {
+    if (length == 0) {
+        /* the firmware sends no data at all for a length of 0 */
+        return dispatch_transfer_complete(complete_callback);
+    }
+
     transfer_ptr       = buffer;
     transfer_remaining = length;
     transfer_bit       = 0;
