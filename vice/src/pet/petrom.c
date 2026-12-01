@@ -5,6 +5,7 @@
  *  Ettore Perazzoli <ettore@comm2000.it>
  *  Andre Fachat <fachat@physik.tu-chemnitz.de>
  *  Andreas Boose <viceteam@t-online.de>
+ *  Olaf Seibert <rhialto@falu.nl>
  *
  * This file is part of VICE, the Versatile Commodore Emulator.
  * See README for copyright notice.
@@ -246,17 +247,53 @@ void petrom_patch_2001(void)
     int i;
     int rp;
     const uint8_t dat0[] = { 0xa9, 0x60, 0x85, 0xf0, 0x60 };
+    // .C:EF00  A9 60       LDA #$60
+    // .C:EF02  85 F0       STA $F0     SA
+    // .C:EF04  60          RTS
+
     const uint8_t dat1[] = { 0x20, 0xb6, 0xf0, 0xa5, 0xf0, 0x20, 0x5b, 0xf1,
-                          0x20, 0x87, 0xf1, 0x85, 0xf7,
-                          0x20, 0x87, 0xf1, 0x85, 0xf8, 0x60 };
+                          0x20, 0x87, 0xf1, 0x85, 0xe5,
+                          0x20, 0x87, 0xf1, 0x85, 0xe6, 0x60 };
+    // .C:EF05  20 B6 F0    JSR $F0B6   TALK   (copied from the original code)
+    // .C:EF08  A5 F0       LDA $F0
+    // .C:EF0A  20 5B F1    JSR $F15B   TKSA
+    // .C:EF0D  20 87 F1    JSR $F187   ACPTR   Accept a byte from the IEEE bus:
+    // .C:EF10  85 E5       STA $F7     EAL     the start address of the program.
+    // .C:EF12  20 87 F1    JSR $F187   ACPTR
+    // .C:EF15  85 E6       STA $F8     EAH
+    // .C:EF17  60          RTS
+
     const uint8_t dat2[] = { 0x20, 0x7a, 0xf1, 0x20, 0xe6, 0xf6,
                           0xad, 0x0b, 0x02, 0x60};
+    //  C:EF18  20 7A F1    JSR $F17A   UNTLK
+    // .C:EF1B  20 E6 F6    JSR $F6E6   CLSE1
+    // .C:EF1E  AD 0B 02    LDA $020B   VERCK   (copied from the original code)
+    // .C:EF21  60          RTS
+
     const uint8_t dat3[] = { 0xa9, 0x61, 0x85, 0xf0, 0x60 };
+    // .C:FE22  A9 61       LDA #$61
+    // .C:FE24  85 F0       STA $F0     SA
+    // .C:FE26  60          RTS
+
     const uint8_t dat4[] = { 0x20, 0xba, 0xf0, 0xa5, 0xf0, 0x20, 0x2c, 0xf1,
                           0xa5, 0xf7, 0x20, 0x67, 0xf1,
                           0xa5, 0xf8, 0x4c, 0x67, 0xf1 };
-    const uint8_t dat5[] = { 0xae, 0x0c, 0x02, 0x70, 0x46, 0x20, 0x87, 0xf1};
+    // .C:EF27  20 BA F0    JSR $F0BA   LISTN   (copied from the original code)
+    // .C:EF2A  A5 F0       LDA $F0     SA
+    // .C:EF2C  20 2C F1    JSR $F12C   SECND
+    // .C:EF2F  A5 F7       LDA $F7     STAL
+    // .C:EF31  20 67 F1    JSR $F167   CIOUT
+    // .C:EF34  A5 F8       LDA $F8     STAH
+    // .C:EF36  4C 67 F1    JMP $F167   CIOUT
+
+    const uint8_t dat5[] = { 0x2c, 0x0c, 0x02, 0x70, 0x46, 0x20, 0x87, 0xf1};
+    // .C:F381  2C 0C 02    BIT $020C   SATUS
+    // .C:F384  70 46       BVS $F3CC
+    // .C:F386  20 87 F1    JSR $F187   ACPTR
+
     const uint8_t dat6[] = { 0x20, 0x2c, 0xf1, 0x4c, 0x7e, 0xf1 };
+    // .C:EF39  20 2C F1    JSR $F12C   SECND   (replaces original code)
+    // .C:EF3C  4C 7E F1    JMP $F17E   UNLSN
 
     /* check if already patched */
     if (petres.rompatch) {
@@ -284,42 +321,60 @@ void petrom_patch_2001(void)
     memcpy(petmem_2001_patchbuf_f6, mem_rom + 0x7600, 0x100);
 
     /* Patch PET2001 IEEE488 routines to make them work */
-    mem_rom[0x7471] = mem_rom[0x7472] = 0xea;   /* NOP */
-    mem_rom[0x7180] = mem_rom[0x7181] = 0xea;   /* NOP */
-    mem_rom[0x73ef] = 0xf8;
-    mem_rom[0x73f3] = 0xf7;
+    mem_rom[0x7471] = mem_rom[0x7472] = 0xea;   /* STA SA $F0 -> NOP : NOP */
+    /* In OPENI, don't change the SA (Secondary Address) to the form as sent to the bus */
+    mem_rom[0x7180] = mem_rom[0x7181] = 0xea;   /* STA FA $F1 -> NOP : NOP */
+    /* In UNLSN (and UNTLK), do not erase the FA (First Address) */
+
+    /* The rom code used the STAL/STAH pointer during disk loading and the old
+     * patch put that (instead of EAL) into VARTAB (start of variables).
+     * However the tape routines use EAL. This makes that the old patch broke
+     * the tape loading.  So we changed this to standardize on EAL/EAH instead
+     * of STAL/STAH. */
+
     rp = 0xef00;                /* $ef00 */
-    mem_rom[0x7370] = rp & 0xff;
+    mem_rom[0x7370] = rp & 0xff;                /* JSR $F71C -> $JSR $EF00 dat0 */
+    /* F71C is something about finding an unused secondary address,
+     * which is total nonsense. */
     mem_rom[0x7371] = ((rp >> 8) & 0xff);
     for (i = 0; i < 5; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat0[i];
     }
-    mem_rom[0x7379] = rp & 0xff;
+    mem_rom[0x7379] = rp & 0xff;                /* JSR $F0B6 TALK -> JSR dat1 */
     mem_rom[0x737a] = ((rp >> 8) & 0xff);
     for (i = 0; i < 19; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat1[i];
     }
-    mem_rom[0x73cc] = 0x20;
+    mem_rom[0x73cc] = 0x20;                     /* LDA $020B VERCK -> JSR dat2 */
     mem_rom[0x73cd] = rp & 0xff;
     mem_rom[0x73ce] = ((rp >> 8) & 0xff);
     for (i = 0; i < 10; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat2[i];
     }
-    for (i = 0; i < 8; i++) {
-        mem_rom[0x7381 + i] = dat5[i];
+    for (i = 0; i < 8; i++) {                   /* .C:F381   JSR $F187 : LDX $020C : BMI $F3CC */
+        mem_rom[0x7381 + i] = dat5[i];          /* ->        BIT $020C : BVS $F3CC : JSR $F187 */
     }
 
-    mem_rom[0x76c1] = rp & 0xff;
+    mem_rom[0x7390] = 0xE5;                     /* CMP (STAL),Y -> CMP (EAL),Y */
+
+    mem_rom[0x7394] = 0x50;                     /* LDA #$02 -> LDA #$40 + $10 */
+    /* Put EOI + "verify error" into ST; also quits a failing VERIFY early. */
+
+    mem_rom[0x739B] = 0xE5;                     /* STA (STAL),Y -> STA (EAL),Y */
+    mem_rom[0x739D] = 0xE5;                     /* INC STAL -> INC EAL */
+    mem_rom[0x73A1] = 0xE6;                     /* INC STAH -> INC EAH */
+
+    mem_rom[0x76c1] = rp & 0xff;                /* JSR $F71C -> JSR dat3 */
     mem_rom[0x76c2] = ((rp >> 8) & 0xff);
     for (i = 0; i < 5; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat3[i];
     }
-    mem_rom[0x76c7] = rp & 0xff;
+    mem_rom[0x76c7] = rp & 0xff;                /* JSR $F0BA LISTN -> JSR dat4 */
     mem_rom[0x76c8] = ((rp >> 8) & 0xff);
     for (i = 0; i < 18; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat4[i];
     }
-    mem_rom[0x76f4] = rp & 0xff;
+    mem_rom[0x76f4] = rp & 0xff;                /* JMP $F12C SECND -> JMP dat6 */
     mem_rom[0x76f5] = ((rp >> 8) & 0xff);
     for (i = 0; i < 6; i++) {
         petmem_2001_buf_ef[(rp++) & 0xff] = dat6[i];
