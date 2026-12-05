@@ -271,6 +271,7 @@ int raster_init(raster_t *raster,
     raster->display_ystart = raster->display_ystop = 0;
 
     raster->cache = NULL;
+    raster->cache_size = 0;
     raster->cache_enabled = 0;
     raster->dont_cache = 1;
     raster->dont_cache_all = 1;
@@ -406,9 +407,14 @@ void raster_set_geometry(raster_t *raster,
     geometry = raster->geometry;
     if (screen_height != geometry->screen_size.height
         || raster->cache == NULL) {
-        raster_destroy_cache(raster, geometry->screen_size.height);
-        raster_cache_realloc(&(raster->cache), screen_height);
-        raster_new_cache(raster, screen_height);
+        raster_destroy_cache(raster, raster->cache_size);
+        /* reallocate only if we need more space, some chips change height
+           in every frame if they enable interlace */
+        if (screen_height > raster->cache_size) {
+            raster_cache_realloc(&(raster->cache), screen_height);
+            raster->cache_size = screen_height;
+        }
+        raster_new_cache(raster, raster->cache_size);
     }
 
     geometry->first_displayed_line = first_displayed_line;
@@ -442,6 +448,33 @@ void raster_set_geometry(raster_t *raster,
 
     raster->canvas->draw_buffer->visible_width = canvas_width;
     raster->canvas->draw_buffer->visible_height = canvas_height;
+}
+
+/* Change the number of lines of the emulated screen.  This is for chips that
+   change the screen height at runtime and keeps the cache content,
+   unlike raster_set_geometry(). The cache is grow-only. */
+void raster_set_screen_height(raster_t *raster, unsigned int screen_height)
+{
+    geometry_t *geometry;
+
+    geometry = raster->geometry;
+
+    if (geometry->screen_size.height == screen_height) {
+        return;
+    }
+
+    geometry->screen_size.height = screen_height;
+
+    if (screen_height > raster->cache_size) {
+        raster_destroy_cache(raster, raster->cache_size);
+        raster_cache_realloc(&(raster->cache), screen_height);
+        raster->cache_size = screen_height;
+        raster_new_cache(raster, screen_height);
+    }
+
+    if (screen_height > raster->canvas->draw_buffer->draw_buffer_height) {
+        raster_realize_frame_buffer(raster);
+    }
 }
 
 static int raster_realize_init_done = 0;
@@ -577,7 +610,7 @@ void raster_shutdown(raster_t *raster)
     }
 
     if (raster->cache) {
-        raster_destroy_cache(raster, raster->geometry->screen_size.height);
+        raster_destroy_cache(raster, raster->cache_size);
         lib_free(raster->cache);
     }
 
