@@ -357,7 +357,7 @@ void vic_cycle(void)
                     vic.raster.canvas->videoconfig->interlaced = 1;
                     vic.raster.canvas->videoconfig->interlace_field = 1;
                     vic.screen_height = VIC20_NTSC_INTERLACE_FIELD2_SCREEN_LINES;
-                    vic.raster.geometry->screen_size.height = vic.screen_height;
+                    raster_set_screen_height(&vic.raster, vic.screen_height);
                     vic_cycle_end_of_frame();
                     if (!interlace_enable_flag) {
                         vic.interlace_enabled = 0;
@@ -372,7 +372,7 @@ void vic_cycle(void)
                     vic.raster.canvas->videoconfig->interlaced = 1;
                     vic.raster.canvas->videoconfig->interlace_field = 0;
                     vic.screen_height = VIC20_NTSC_INTERLACE_FIELD1_SCREEN_LINES;
-                    vic.raster.geometry->screen_size.height = vic.screen_height;
+                    raster_set_screen_height(&vic.raster, vic.screen_height);
                     vic_cycle_end_of_frame();
                     if (!interlace_enable_flag) {
                         vic.interlace_enabled = 0;
@@ -386,7 +386,7 @@ void vic_cycle(void)
             vic.raster.canvas->videoconfig->interlaced = 0;
             vic.raster.canvas->videoconfig->interlace_field = 0;
             vic.screen_height = VIC20_NTSC_SCREEN_LINES;
-            vic.raster.geometry->screen_size.height = vic.screen_height;
+            raster_set_screen_height(&vic.raster, vic.screen_height);
         }
 
     } else {
@@ -401,7 +401,7 @@ void vic_cycle(void)
                     vic.raster.canvas->videoconfig->interlaced = 0;
                     vic.raster.canvas->videoconfig->interlace_field = 0;
                     vic.screen_height = VIC20_NTSC_SCREEN_LINES;
-                    vic.raster.geometry->screen_size.height = vic.screen_height;
+                    raster_set_screen_height(&vic.raster, vic.screen_height);
                 }
                 vic_cycle_end_of_frame();
                 if (interlace_enable_flag) {
@@ -410,7 +410,7 @@ void vic_cycle(void)
                     vic.raster.canvas->videoconfig->interlaced = 1;
                     vic.raster.canvas->videoconfig->interlace_field = 0;
                     vic.screen_height = VIC20_NTSC_INTERLACE_FIELD1_SCREEN_LINES;
-                    vic.raster.geometry->screen_size.height = vic.screen_height;
+                    raster_set_screen_height(&vic.raster, vic.screen_height);
                 }
             }
         }

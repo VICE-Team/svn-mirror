@@ -42,6 +42,12 @@
 #include "vdc.h"
 #include "vdctypes.h"
 
+/* store four pixels at once without alignment restrictions */
+inline static void store_dword(uint8_t *p, uint32_t value)
+{
+    memcpy(p, &value, sizeof(value));
+}
+
 /* The following tables are used to speed up the drawing.  We do not use
    multi-dimensional arrays as we can optimize better this way...  */
 
@@ -599,10 +605,10 @@ static void draw_std_text_cached(raster_cache_t *cache, unsigned int xs,
             uint32_t *pdwl = pdl_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
             uint32_t *pdwh = pdh_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
             int d = cache->foreground_data[i];
-            *((uint32_t *)p) = *(pdwh + (d >> 4));
-            *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-            *((uint32_t *)p + 2) = *(pdwh + (d & 0x0f));
-            *((uint32_t *)p + 3) = *(pdwl + (d & 0x0f));
+            store_dword(p, *(pdwh + (d >> 4)));
+            store_dword(p + 4, *(pdwl + (d >> 4)));
+            store_dword(p + 8, *(pdwh + (d & 0x0f)));
+            store_dword(p + 12, *(pdwl + (d & 0x0f)));
             if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                 q = p + 16;
                 if ((vdc.regs[25] & 0x20) && (d & semigfxtest[vdc.regs[22] & 0x0F])) { /* If semi-graphics mode and the rightmost active bit is set */
@@ -616,18 +622,18 @@ static void draw_std_text_cached(raster_cache_t *cache, unsigned int xs,
                 if (vdc.regs[24] & VDC_REVERSE_ATTR) {  /* whole screen reverse */
                     d ^= 0xff;
                 }
-                *((uint32_t *)q) = *(pdwh + (d >> 4));
-                *((uint32_t *)q + 1) = *(pdwl + (d >> 4));
-                *((uint32_t *)q + 2) = *(pdwh + (d & 0x0f));
-                *((uint32_t *)q + 3) = *(pdwl + (d & 0x0f));
+                store_dword(q, *(pdwh + (d >> 4)));
+                store_dword(q + 4, *(pdwl + (d >> 4)));
+                store_dword(q + 8, *(pdwh + (d & 0x0f)));
+                store_dword(q + 12, *(pdwl + (d & 0x0f)));
             }
         }
     } else { /* normal text size */
         for (i = xs; i <= (unsigned int)xe; i++, p += vdc.charwidth) {
             uint32_t *ptr = table_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
             int d = cache->foreground_data[i];
-            *((uint32_t *)p) = *(ptr + (d >> 4));
-            *((uint32_t *)p + 1) = *(ptr + (d & 0x0f));
+            store_dword(p, *(ptr + (d >> 4)));
+            store_dword(p + 4, *(ptr + (d & 0x0f)));
             if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                 q = p + 8;
                 if ((vdc.regs[25] & 0x20) && (d & semigfxtest[vdc.regs[22] & 0x0F])) { /* If semi-graphics mode and the rightmost active bit is set */
@@ -641,8 +647,8 @@ static void draw_std_text_cached(raster_cache_t *cache, unsigned int xs,
                 if (vdc.regs[24] & VDC_REVERSE_ATTR) {  /* whole screen reverse */
                     d ^= 0xff;
                 }
-                *((uint32_t *)q) = *(ptr + (d >> 4));
-                *((uint32_t *)q + 1) = *(ptr + (d & 0x0f));
+                store_dword(q, *(ptr + (d >> 4)));
+                store_dword(q + 4, *(ptr + (d & 0x0f)));
             }
         }
     }
@@ -763,25 +769,25 @@ static void draw_std_text(void)
             if (vdc.regs[25] & 0x10) { /* double pixel mode */
                 uint32_t *pdwl = pdl_ptr + ((*(attr_ptr + i) & 0x0F) << 8);
                 uint32_t *pdwh = pdh_ptr + ((*(attr_ptr + i) & 0x0F) << 8);
-                *((uint32_t *)p) = *(pdwh + (d >> 4));
-                *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-                *((uint32_t *)p + 2) = *(pdwh + (d & 0x0F));
-                *((uint32_t *)p + 3) = *(pdwl + (d & 0x0F));
+                store_dword(p, *(pdwh + (d >> 4)));
+                store_dword(p + 4, *(pdwl + (d >> 4)));
+                store_dword(p + 8, *(pdwh + (d & 0x0F)));
+                store_dword(p + 12, *(pdwl + (d & 0x0F)));
                 if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                     q = p + 16;
-                    *((uint32_t *)q) = *(pdwh + (d2 >> 4));
-                    *((uint32_t *)q + 1) = *(pdwl + (d2 >> 4));
-                    *((uint32_t *)q + 2) = *(pdwh + (d2 & 0x0F));
-                    *((uint32_t *)q + 3) = *(pdwl + (d2 & 0x0F));
+                    store_dword(q, *(pdwh + (d2 >> 4)));
+                    store_dword(q + 4, *(pdwl + (d2 >> 4)));
+                    store_dword(q + 8, *(pdwh + (d2 & 0x0F)));
+                    store_dword(q + 12, *(pdwl + (d2 & 0x0F)));
                 }
             } else { /* normal text size */
                 uint32_t *ptr = table_ptr + ((*(attr_ptr + i) & 0x0F) << 8);
-                *((uint32_t *)p) = *(ptr + (d >> 4));
-                *((uint32_t *)p + 1) = *(ptr + (d & 0x0F));
+                store_dword(p, *(ptr + (d >> 4)));
+                store_dword(p + 4, *(ptr + (d & 0x0F)));
                 if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                     q = p + 8;
-                    *((uint32_t *)q) = *(ptr + (d2 >> 4));
-                    *((uint32_t *)q + 1) = *(ptr + (d2 & 0x0F));
+                    store_dword(q, *(ptr + (d2 >> 4)));
+                    store_dword(q + 4, *(ptr + (d2 & 0x0F)));
                 }
             }
         }
@@ -830,24 +836,24 @@ static void draw_std_text(void)
 
             /* actually render the byte into 8 bytes of colour pixels using the lookup tables */
             if (vdc.regs[25] & 0x10) { /* double pixel mode */
-                *((uint32_t *)p) = *(pdwh + (d >> 4));
-                *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-                *((uint32_t *)p + 2) = *(pdwh + (d & 0x0F));
-                *((uint32_t *)p + 3) = *(pdwl + (d & 0x0F));
+                store_dword(p, *(pdwh + (d >> 4)));
+                store_dword(p + 4, *(pdwl + (d >> 4)));
+                store_dword(p + 8, *(pdwh + (d & 0x0F)));
+                store_dword(p + 12, *(pdwl + (d & 0x0F)));
                 if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                     q = p + 16;
-                    *((uint32_t *)q) = *(pdwh + (d2 >> 4));
-                    *((uint32_t *)q + 1) = *(pdwl + (d2 >> 4));
-                    *((uint32_t *)q + 2) = *(pdwh + (d2 & 0x0F));
-                    *((uint32_t *)q + 3) = *(pdwl + (d2 & 0x0F));
+                    store_dword(q, *(pdwh + (d2 >> 4)));
+                    store_dword(q + 4, *(pdwl + (d2 >> 4)));
+                    store_dword(q + 8, *(pdwh + (d2 & 0x0F)));
+                    store_dword(q + 12, *(pdwl + (d2 & 0x0F)));
                 }
             } else { /* normal text size */
-                *((uint32_t *)p) = *(ptr + (d >> 4));
-                *((uint32_t *)p + 1) = *(ptr + (d & 0x0F));
+                store_dword(p, *(ptr + (d >> 4)));
+                store_dword(p + 4, *(ptr + (d & 0x0F)));
                 if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                     q = p + 8;
-                    *((uint32_t *)q) = *(ptr + (d2 >> 4));
-                    *((uint32_t *)q + 1) = *(ptr + (d2 & 0x0F));
+                    store_dword(q, *(ptr + (d2 >> 4)));
+                    store_dword(q + 4, *(ptr + (d2 & 0x0F)));
                 }
             }
         }
@@ -917,10 +923,10 @@ static void draw_std_bitmap_cached(raster_cache_t *cache, unsigned int xs,
                 d = cache->foreground_data[i];
                 pdwl = pdl_table + ((cache->color_data_1[i] & 0x0f) << 8) + (cache->color_data_1[i] & 0xf0);
                 pdwh = pdh_table + ((cache->color_data_1[i] & 0x0f) << 8) + (cache->color_data_1[i] & 0xf0);
-                *((uint32_t *)p) = *(pdwh + (d >> 4));
-                *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-                *((uint32_t *)p + 2) = *(pdwh + (d & 0x0f));
-                *((uint32_t *)p + 3) = *(pdwl + (d & 0x0f));
+                store_dword(p, *(pdwh + (d >> 4)));
+                store_dword(p + 4, *(pdwl + (d >> 4)));
+                store_dword(p + 8, *(pdwh + (d & 0x0f)));
+                store_dword(p + 12, *(pdwl + (d & 0x0f)));
             }
         } else { /* normal text size */
             for (i = xs; i <= (unsigned int)xe; i++, p += vdc.charwidth) {
@@ -929,8 +935,8 @@ static void draw_std_bitmap_cached(raster_cache_t *cache, unsigned int xs,
                 table_ptr = hr_table + (cache->color_data_1[i] & 0xf0);
                 ptr = table_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
 
-                *((uint32_t *)p) = *(ptr + (d >> 4));
-                *((uint32_t *)p + 1) = *(ptr + (d & 0x0f));
+                store_dword(p, *(ptr + (d >> 4)));
+                store_dword(p + 4, *(ptr + (d & 0x0f)));
             }
         }
     } else {
@@ -943,10 +949,10 @@ static void draw_std_bitmap_cached(raster_cache_t *cache, unsigned int xs,
                 d = cache->foreground_data[i];
                 pdwl = pdl_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
                 pdwh = pdh_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
-                *((uint32_t *)p) = *(pdwh + (d >> 4));
-                *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-                *((uint32_t *)p + 2) = *(pdwh + (d & 0x0f));
-                *((uint32_t *)p + 3) = *(pdwl + (d & 0x0f));
+                store_dword(p, *(pdwh + (d >> 4)));
+                store_dword(p + 4, *(pdwl + (d >> 4)));
+                store_dword(p + 8, *(pdwh + (d & 0x0f)));
+                store_dword(p + 12, *(pdwl + (d & 0x0f)));
             }
         } else { /* normal text size */
             table_ptr = hr_table + ((vdc.regs[26] & 0x0f) << 4);
@@ -956,8 +962,8 @@ static void draw_std_bitmap_cached(raster_cache_t *cache, unsigned int xs,
 
                 ptr = table_ptr + ((cache->color_data_1[i] & 0x0f) << 8);
 
-                *((uint32_t *)p) = *(ptr + (d >> 4));
-                *((uint32_t *)p + 1) = *(ptr + (d & 0x0f));
+                store_dword(p, *(ptr + (d >> 4)));
+                store_dword(p + 4, *(ptr + (d & 0x0f)));
             }
         }
     }
@@ -1059,24 +1065,24 @@ static void draw_std_bitmap(void)
 
         /* actually render the byte into 8 bytes of colour pixels using the lookup tables */
         if (vdc.regs[25] & 0x10) { /* double pixel mode */
-            *((uint32_t *)p) = *(pdwh + (d >> 4));
-            *((uint32_t *)p + 1) = *(pdwl + (d >> 4));
-            *((uint32_t *)p + 2) = *(pdwh + (d & 0x0f));
-            *((uint32_t *)p + 3) = *(pdwl + (d & 0x0f));
+            store_dword(p, *(pdwh + (d >> 4)));
+            store_dword(p + 4, *(pdwl + (d >> 4)));
+            store_dword(p + 8, *(pdwh + (d & 0x0f)));
+            store_dword(p + 12, *(pdwl + (d & 0x0f)));
             if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                 q = p + 16;
-                *((uint32_t *)q) = *(pdwh + (d2 >> 4));
-                *((uint32_t *)q + 1) = *(pdwl + (d2 >> 4));
-                *((uint32_t *)q + 2) = *(pdwh + (d2 & 0x0F));
-                *((uint32_t *)q + 3) = *(pdwl + (d2 & 0x0F));
+                store_dword(q, *(pdwh + (d2 >> 4)));
+                store_dword(q + 4, *(pdwl + (d2 >> 4)));
+                store_dword(q + 8, *(pdwh + (d2 & 0x0F)));
+                store_dword(q + 12, *(pdwl + (d2 & 0x0F)));
             }
         } else { /* normal pixel size */
-            *((uint32_t *)p) = *(ptr + (d >> 4));
-            *((uint32_t *)p + 1) = *(ptr + (d & 0x0f));
+            store_dword(p, *(ptr + (d >> 4)));
+            store_dword(p + 4, *(ptr + (d & 0x0f)));
             if (icsi >= 0) {    /* if there's inter character spacing, then render it */
                 q = p + 8;
-                *((uint32_t *)q) = *(ptr + (d2 >> 4));
-                *((uint32_t *)q + 1) = *(ptr + (d2 & 0x0F));
+                store_dword(q, *(ptr + (d2 >> 4)));
+                store_dword(q + 4, *(ptr + (d2 & 0x0F)));
             }
         }
     }
@@ -1135,8 +1141,8 @@ static void draw_idle_cached(raster_cache_t *cache, unsigned int xs,
     idleval = *(hr_table + ((cache->color_data_1[0] & 0x0f) << 8));
 
     for (i = xs; i <= (unsigned int)xe; i++, p += 8) {
-        *((uint32_t *)p) = idleval;
-        *((uint32_t *)p + 1) = idleval;
+        store_dword(p, idleval);
+        store_dword(p + 4, idleval);
     }
 }
 
@@ -1155,11 +1161,11 @@ static void draw_idle(void)
     idleval = *(hr_table + ((vdc.regs[26] & 0x0f) << 4));
 
     for (i = 0; i < vdc.mem_counter_inc; i++, p += ((vdc.regs[25] & 0x10) ? 16 : 8)) {
-        *((uint32_t *)p) = idleval;
-        *((uint32_t *)p + 1) = idleval;
+        store_dword(p, idleval);
+        store_dword(p + 4, idleval);
         if (vdc.regs[25] & 0x10) { /* double pixel mode */
-            *((uint32_t *)p + 2) = idleval;
-            *((uint32_t *)p + 3) = idleval;
+            store_dword(p + 8, idleval);
+            store_dword(p + 12, idleval);
         }
     }
 }
