@@ -138,10 +138,13 @@ static void cascom_toggle_write_bit(int port, int write_bit);
 static int cascom_write_snapshot(int port, struct snapshot_s *s, int write_image);
 static int cascom_read_snapshot(int port, struct snapshot_s *s);
 static void cascom_drive_rx(int port, int level);
-static void cascom_audio_start(int port);
 static void cascom_audio_stop(void);
 static void cascom_audio_reconfigure(void);
 static void cascom_audio_request(int port);
+
+#ifdef USE_PORTAUDIO
+static void cascom_audio_start(int port);
+#endif
 
 static tapeport_device_t cascom_device = {
     "CASCOM packet-radio modem emulation",                      /* device name shown in the tape-port UI (a BayCom-compatible TCM3105 modem) */
@@ -800,7 +803,7 @@ static void cascom_net_playout_put(void *ctx, int bit)
    insensitive, SSID ignored). Empty filter accepts everything. */
 static int cascom_net_addr_match(const uint8_t *frame, int len)
 {
-    char calls[2][8];
+    char calls[2][8] = {0};
     const char *p;
     int i;
     int j;
