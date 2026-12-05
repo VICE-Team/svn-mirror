@@ -108,7 +108,11 @@ static void io_source_msg_detach_all(uint16_t addr, int amount, io_source_list_t
     DBG(("IO: check %d sources for addr %04x\n", amount, addr));
     while (current) {
         /* DBG(("IO: check '%s'\n", current->device->name)); */
-        if (current->device->io_source_valid && addr >= current->device->start_address && addr <= current->device->end_address && current->device->io_source_prio == 0) {
+        if (current->device->read != NULL &&
+            current->device->io_source_valid &&
+            addr >= current->device->start_address &&
+            addr <= current->device->end_address &&
+            current->device->io_source_prio == 0) {
             /* found a conflict */
             detach_list[found].det_id = current->device->detach_id;
             detach_list[found].det_name = current->device->resource_name;
@@ -172,7 +176,11 @@ static void io_source_msg_detach_last(uint16_t addr, int amount, io_source_list_
     DBG(("IO: check %d sources for addr %04x\n", real_amount, addr));
     while (current) {
         /* DBG(("IO: check '%s'\n", current->device->name)); */
-        if (current->device->io_source_valid && addr >= current->device->start_address && addr <= current->device->end_address && current->device->io_source_prio == 0) {
+        if (current->device->read != NULL &&
+            current->device->io_source_valid &&
+            addr >= current->device->start_address &&
+            addr <= current->device->end_address &&
+            current->device->io_source_prio == 0) {
             /* found a conflict */
             detach_list[found].det_id = current->device->detach_id;
             detach_list[found].det_name = current->device->resource_name;
@@ -240,7 +248,11 @@ static void io_source_log_collisions(uint16_t addr, int amount, io_source_list_t
     DBG(("IO: check %d sources for addr %04x\n", amount, addr));
     while (current) {
         /* DBG(("IO: check '%s'\n", current->device->name)); */
-        if (current->device->io_source_valid && addr >= current->device->start_address && addr <= current->device->end_address && current->device->io_source_prio == 0) {
+        if (current->device->read != NULL &&
+            current->device->io_source_valid &&
+            addr >= current->device->start_address &&
+            addr <= current->device->end_address &&
+            current->device->io_source_prio == 0) {
             /* found a conflict */
             DBG(("IO: found #%d: '%s'\n", found, current->device->name));
 
@@ -281,6 +293,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
 {
     io_source_list_t *current = list->next;
     int io_source_counter = 0;
+    int io_source_answered = 0;
     uint8_t realval = 0xff;   /* must be all-ones for IO_COLLISION_METHOD_AND_WIRES to work */
     uint8_t retval = 0;
     uint8_t firstval = 0;
@@ -304,6 +317,8 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
                         realval &= retval;
                     }
                     if (current->device->io_source_prio != -1) {
+                        /* all normal prio devices that answered take part in a collision */
+                        io_source_answered++;
                         if (!io_source_counter) {
                             firstval = retval;
                             io_source_counter++;
@@ -332,20 +347,20 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
     }
 
     if (io_source_collision_handling == IO_COLLISION_METHOD_DETACH_ALL) {
-        io_source_msg_detach_all(addr, io_source_counter, list);
+        io_source_msg_detach_all(addr, io_source_answered, list);
         vic20_mem_v_bus_read(addr);
         return vic20_cpu_last_data;
     }
 
     if (io_source_collision_handling == IO_COLLISION_METHOD_DETACH_LAST) {
-        io_source_msg_detach_last(addr, io_source_counter, list, lowest_order);
+        io_source_msg_detach_last(addr, io_source_answered, list, lowest_order);
         vic20_cpu_last_data = realval;
         vic20_mem_v_bus_read(addr);
         return vic20_cpu_last_data;
     }
 
     if (io_source_collision_handling == IO_COLLISION_METHOD_AND_WIRES) {
-        io_source_log_collisions(addr, io_source_counter, list);
+        io_source_log_collisions(addr, io_source_answered, list);
         vic20_cpu_last_data = realval;
         vic20_mem_v_bus_read(addr);
         return vic20_cpu_last_data;
