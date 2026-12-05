@@ -376,6 +376,15 @@ static int fsdevice_open_file(vdrive_t *vdrive, unsigned int secondary,
                             &bufinfo[secondary].reclen);
     }
 
+    /* Reject attempts to read a REL file as sequential */
+    if (finfo != NULL && bufinfo[secondary].mode == Read
+            && finfo->type == FILEIO_TYPE_REL) {
+        fileio_close(finfo);
+        lib_free(newrname);
+        fsdevice_error(vdrive, CBMDOS_IPE_BAD_TYPE);
+        return FLOPPY_ERROR;
+    }
+
     lib_free(newrname);
 
     if (finfo != NULL) {
