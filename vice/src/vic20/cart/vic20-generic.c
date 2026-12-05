@@ -641,6 +641,7 @@ int generic_crt_attach(FILE *fd, uint8_t *rawcart)
     crt_chip_header_t chip;
     int idx = 0;
     int offset;
+    int block_end;
 
     if (!cart_ram) {
         cart_ram = lib_malloc(CART_RAM_SIZE);
@@ -671,22 +672,27 @@ int generic_crt_attach(FILE *fd, uint8_t *rawcart)
         if ((chip.start >= 0x2000) && (chip.start <= 0x3fff)) {     /* block 1 */
             generic_rom_blocks |= VIC_CART_BLK1;
             offset = chip.start;
+            block_end = 0x4000;
         } else if ((chip.start >= 0x4000) && (chip.start <= 0x5fff)) {     /* block 2 */
             generic_rom_blocks |= VIC_CART_BLK2;
             offset = chip.start;
+            block_end = 0x6000;
         } else if ((chip.start >= 0x6000) && (chip.start <= 0x7fff)) {     /* block 3 */
             generic_rom_blocks |= VIC_CART_BLK3;
             offset = chip.start;
+            block_end = 0x8000;
         } else if ((chip.start >= 0xa000) && (chip.start <= 0xbfff)) {     /* block 5 */
             generic_rom_blocks |= VIC_CART_BLK5;
             offset = chip.start - 0xa000;
+            block_end = 0xc000;
         } else {
             log_error(LOG_DEFAULT, "unsupported CHIP load address: $%04x", chip.start);
             goto exiterror;
         }
 
-        if ((offset + chip.size) > CART_ROM_SIZE) {
-            log_error(LOG_DEFAULT, "CHIP at $%04x with size $%04x does not fit into the cartridge ROM", chip.start, chip.size);
+        /* reject CHIPs that extend beyond their block */
+        if ((chip.start + chip.size) > block_end) {
+            log_error(LOG_DEFAULT, "CHIP at $%04x with size $%04x does not fit into its block", chip.start, chip.size);
             goto exiterror;
         }
 
