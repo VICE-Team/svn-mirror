@@ -360,6 +360,22 @@ static int fsdevice_open_file(vdrive_t *vdrive, unsigned int secondary,
                         fileio_command, bufinfo[secondary].type,
                         &bufinfo[secondary].reclen);
 
+    /* If this turns out to be an existing REL file that was opened without
+       specifying the mode, we need to re-open it so the underlying file
+       is read+write. This can only happen with PC64-format files and we get
+       the record length from the file header. */
+    if (finfo != NULL && bufinfo[secondary].mode == Read
+            && bufinfo[secondary].type == CBMDOS_FT_DEL
+            && finfo->type == FILEIO_TYPE_REL) {
+        fileio_close(finfo);
+        bufinfo[secondary].mode = Relative;
+        bufinfo[secondary].type = FILEIO_TYPE_REL;
+        bufinfo[secondary].reclen = 0;
+        finfo = fileio_open(newrname, fsdevice_get_path(vdrive->unit), format,
+                            FILEIO_COMMAND_READ_WRITE, FILEIO_TYPE_REL,
+                            &bufinfo[secondary].reclen);
+    }
+
     lib_free(newrname);
 
     if (finfo != NULL) {
