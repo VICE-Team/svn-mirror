@@ -9568,7 +9568,8 @@ String specifying the logfile name for the monitor.
 
 @vindex MonitorChisLines
 @item MonitorChisLines
-Integer specifying the number of lines to keep in the cpu history. (only when enabled in configure)
+Integer specifying the number of lines to keep in the cpu history (10 to 10000000).
+(only when enabled in configure)
 
 @vindex MonitorScrollbackLines
 @item MonitorScrollbackLines
@@ -9683,7 +9684,7 @@ Specify logfile name for the monitor.
 
 @findex -monchislines
 @item -monchislines <value>
-Set number of lines to keep in the cpu history. (only when enabled in configure)
+Set number of lines to keep in the cpu history (10 to 10000000). (only when enabled in configure)
 (@code{MonitorChisLines}).
 
 @findex -monscrollbacklines

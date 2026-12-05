@@ -249,6 +249,9 @@ void monitor_cpuhistory_store(CLOCK cycle, unsigned int addr, unsigned int op, u
 void monitor_cpuhistory_fix_p2(unsigned int p2);
 void monitor_memmap_store(unsigned int addr, unsigned int type);
 
+/* upper limit for MonitorChisLines resource, limits the buffer to about 1.2 GByte */
+#define MONITOR_CHIS_LINES_MAX  10000000
+
 /* memmap defines */
 #define MEMMAP_UNINITIALIZED_EXEC (1 << 11)  /* was executed before written to */
 #define MEMMAP_UNINITIALIZED_READ (1 << 10)  /* was read before written to */

@@ -45,6 +45,7 @@
 #include <limits.h>
 
 #include "vice_gtk3.h"
+#include "monitor.h"
 #include "resources.h"
 #include "uimon.h"
 
@@ -229,7 +230,8 @@ GtkWidget *settings_monitor_widget_create(GtkWidget *parent)
 #ifdef FEATURE_CPUMEMHISTORY
     chis_label   = gtk_label_new("CPU History (lines)");
     chis_lines   = vice_gtk3_resource_spin_int_new("MonitorChisLines",
-                                                   10, INT_MAX, 1024);
+                                                   10, MONITOR_CHIS_LINES_MAX,
+                                                   1024);
     chis_warning = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(chis_warning),
                          "<i>Changing this will clear CPU history</i>");
