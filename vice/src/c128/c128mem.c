@@ -2753,7 +2753,7 @@ static uint8_t ram_peek_c64(int config, uint16_t addr)
     int shared_size = shared_mem & 3;
     int shared_loc = (shared_mem >> 2) & 3;
 
-    if ((addr >= 0x0000) && (addr <= 0x03ff)) {
+    if (/* (addr >= 0x0000) && */ (addr <= 0x03ff)) {
         /* check if $0000-$03ff is shared or not */
         if (shared_loc == 1 || shared_loc == 3) {
             return mem_ram[addr];   /* shared, so bank 0 */
@@ -2790,7 +2790,7 @@ static uint8_t ram_peek_c64(int config, uint16_t addr)
         if ((shared_loc == 2 || shared_loc == 3 ) && shared_size != 0) {
             return mem_ram[addr];   /* shared, so bank 0 */
         }
-    } else if ((addr >= 0xfc00) && (addr <= 0xffff)) {
+    } else if ((addr >= 0xfc00) /* && (addr <= 0xffff) */) {
         /* check if $fc00-$ffff is shared or not */
         if (shared_loc == 2 || shared_loc == 3) {
             return mem_ram[addr];   /* shared, so bank 0 */
