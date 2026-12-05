@@ -417,7 +417,7 @@ inline static int handle_fetch_sprite(long offset, CLOCK sub,
                 }
 #endif
                 uint8_t *ptr;
-                if ((ptr = ultimax_romh_phi1_ptr((uint16_t)(0x1000 + ((*spr_base - 0xc0) << 6))))) {
+                if ((ptr = ultimax_romh_phi1_ptr((uint16_t)(0x1000 + ((*spr_base & 0x3f) << 6))))) {
                     if (*spr_base >= 0xc0) {
                         src_phi1 = ptr;
                     }
@@ -441,7 +441,7 @@ phi1noultimax:
                 }
 #endif
                 uint8_t *ptr;
-                if ((ptr = ultimax_romh_phi2_ptr((uint16_t)(0x1000 + ((*spr_base - 0xc0) << 6))))) {
+                if ((ptr = ultimax_romh_phi2_ptr((uint16_t)(0x1000 + ((*spr_base & 0x3f) << 6))))) {
                     if (*spr_base >= 0xc0) {
                         src_phi2 = ptr;
                     }

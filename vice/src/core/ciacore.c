@@ -1905,7 +1905,8 @@ static void ciacore_inttod(CLOCK offset, void *data)
         cia_context->power_ticks += cia_context->todticks;
     }
 
-    cia_context->todclk = *(cia_context->clk_ptr) + cia_context->todticks;
+    /* schedule relative to when this tick was due */
+    cia_context->todclk = rclk + cia_context->todticks;
     alarm_set(cia_context->tod_alarm, cia_context->todclk);
 
     if (!(cia_context->todstopped)) {
