@@ -125,6 +125,11 @@ static int fsdevice_flush_mkdir(vdrive_t *vdrive, char *arg)
 
     DBG(("fsdevice_flush_mkdir '%s'\n", arg));
 
+    /* no name given */
+    if (arg == NULL || *arg == '\0') {
+        return CBMDOS_IPE_SYNTAX;
+    }
+
     /* get proper FS device path */
     prefix = fsdevice_get_path(vdrive->unit);
 
@@ -192,6 +197,11 @@ static int fsdevice_flush_rmdir(vdrive_t *vdrive, char *arg)
     char *path = util_concat(prefix, ARCHDEP_DIR_SEP_STR, arg, NULL);
 
     DBG(("fsdevice_flush_rmdir '%s'\n", arg));
+
+    /* no name given */
+    if (arg == NULL || *arg == '\0') {
+        return CBMDOS_IPE_SYNTAX;
+    }
 
     /* FIXME: rmdir() can set a lot of different errors codes, so this probably
      *        is a little naive
