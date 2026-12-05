@@ -398,10 +398,17 @@ static uint8_t store_pcr(via_context_t *via_context, uint8_t byte, uint16_t addr
 static void undump_pcr(via_context_t *via_context, uint8_t byte)
 {
     drivevia2_context_t *via2p;
+    drive_t *drv;
 
     via2p = (drivevia2_context_t *)(via_context->prv);
+    drv = via2p->drive;
 
-    via2d_update_pcr(byte, via2p->drive);
+    /* recalculate manually from the already-restored values instead of
+       calling via2d_update_pcr because that first does a rotation, which can
+       cause an incorrect write */
+    drv->read_write_mode = via_context->cb2_out_state ? 0x20 : 0;
+    drv->byte_ready_active = (drv->byte_ready_active & ~BRA_BYTE_READY)
+                             | (via_context->ca2_out_state ? BRA_BYTE_READY : 0);
 }
 
 static void undump_acr(via_context_t *via_context, uint8_t byte)
