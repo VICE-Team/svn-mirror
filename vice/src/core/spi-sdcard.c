@@ -114,14 +114,16 @@ static unsigned int mmc_read_firstbyte;
 /* MMC SPI data write port buffering */
 
 /* Command buffer */
-static unsigned char mmc_cmd_buffer[9];
+#define MMC_CMD_BUFFER_SIZE 10
+
+static unsigned char mmc_cmd_buffer[MMC_CMD_BUFFER_SIZE];
 static unsigned int mmc_cmd_buffer_pointer;
 
 static void mmc_clear_cmd_buffer(void)
 {
     int i;
 
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < MMC_CMD_BUFFER_SIZE; i++) {
         mmc_cmd_buffer[i] = 0;
     }
     mmc_cmd_buffer_pointer = 0;
@@ -777,7 +779,7 @@ static void mmc_write_to_cmd_buffer(unsigned char mmcreplay_cmd_char)
 #endif
 
     /* If the buffer is full, execute the buffer and clear it */
-    if ((mmc_cmd_buffer_pointer > 9) ||
+    if ((mmc_cmd_buffer_pointer >= MMC_CMD_BUFFER_SIZE) ||
 /*    if ((mmc_cmd_buffer_pointer > 8) || */
         (mmc_cmd_buffer_pointer > 7 && mmc_cmd_buffer[1] == 0x40) ||  /* cmd0 */
         (mmc_cmd_buffer_pointer > 8 && mmc_cmd_buffer[1] == 0x48) ||  /* cmd8 */
