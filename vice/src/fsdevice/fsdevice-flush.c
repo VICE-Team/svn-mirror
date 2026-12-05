@@ -859,7 +859,7 @@ void fsdevice_flush(vdrive_t *vdrive, unsigned int secondary)
     } else if (*cmd == 's' && arg != NULL) {
         /* FIXME: a comma seperated list of files is not handled at all */
         realname = fsdevice_expand_shortname(vdrive, realarg);
-        er = fsdevice_flush_scratch(vdrive, realarg);
+        er = fsdevice_flush_scratch(vdrive, realname);
         lib_free(realname);
     }
 
