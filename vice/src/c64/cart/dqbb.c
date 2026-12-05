@@ -332,6 +332,9 @@ static int set_dqbb_enabled(int value, void *param)
             return -1;
         }
         if (dqbb_activate() < 0) {
+            export_remove(&export_res);
+            lib_free(dqbb_ram);
+            dqbb_ram = NULL;
             return -1;
         }
         dqbb_io1_list_item = io_source_register(&dqbb_io1_device);

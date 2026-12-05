@@ -287,6 +287,7 @@ static char *clockport_device_names = NULL;
 
 /* some prototypes are needed */
 static uint8_t mmcreplay_io1_read(uint16_t addr);
+static uint8_t mmcreplay_io1_peek(uint16_t addr);
 static void mmcreplay_io1_store(uint16_t addr, uint8_t value);
 static uint8_t mmcreplay_io2_read(uint16_t addr);
 static uint8_t mmcreplay_io2_peek(uint16_t addr);
@@ -306,7 +307,7 @@ static io_source_t mmcreplay_io1_device = {
     mmcreplay_io1_store,       /* store function */
     NULL,                      /* NO poke function */
     mmcreplay_io1_read,        /* read function */
-    NULL,                      /* TODO: peek function */
+    mmcreplay_io1_peek,        /* peek function */
     mmcreplay_dump,            /* device state information dump function */
     CARTRIDGE_MMC_REPLAY,      /* cartridge ID */
     IO_PRIO_NORMAL,            /* normal priority, device read needs to be checked for collisions */
@@ -1383,6 +1384,34 @@ uint8_t mmcreplay_io1_read(uint16_t addr)
                  (unsigned)(addr & 0x1fff)));
 #endif
         }
+    }
+    return 0;
+}
+
+/* same as mmcreplay_io1_read(), but without side effects */
+static uint8_t mmcreplay_io1_peek(uint16_t addr)
+{
+    if (rr_active) {
+        switch (addr & 0xff) {
+            case 0:
+            case 1:
+                /* the RR control register, reading it has no side effects */
+                return mmcreplay_io1_read(addr);
+            default:
+                if (mmcr_clockport_enabled) {
+                    if ((addr & 0xff) < 0x10) {
+                        return 0;
+                    }
+                }
+                break;
+        }
+    }
+
+    if (enable_io1) {
+        if (enable_ram_io) {
+            return mmcr_ram[(io1_ram_bank << 13) + 0x1e00 + (addr & 0xff)];
+        }
+        return flash040core_peek(flashrom_state, (io1_ram_bank << 13) + 0x1e00 + (addr & 0xff));
     }
     return 0;
 }

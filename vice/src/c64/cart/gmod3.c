@@ -594,21 +594,27 @@ void gmod3_detach(void)
 
 /* ---------------------------------------------------------------------*/
 
-/* CARTGMOD3 0.2 snapshot module format:
+/* CARTGMOD3 0.3 snapshot module format:
 
-   type  | name            | version | description
-   ---------------------------------------------
-   BYTE  | gmod3_cmode     |   0.1+  |
-   BYTE  | gmod3_bank      |   0.1+  |
-   DWORD | gmod3_flashsize |   0.2+  | size of the flash chip
-   ARRAY | gmod3_rom       |   0.1+  | gmod3_flashsize (0.2) or GMOD3_16MB_FLASH_SIZE (0.1)
+   type  | name                  | version | description
+   ---------------------------------------------------
+   BYTE  | gmod3_cmode           |   0.1+  |
+   BYTE  | gmod3_bank            |   0.1+  |
+   DWORD | gmod3_flashsize       |   0.2+  | size of the flash chip
+   ARRAY | gmod3_rom             |   0.1+  | gmod3_flashsize (0.2) or GMOD3_16MB_FLASH_SIZE (0.1)
+   BYTE  | gmod3_bitbang_enabled |   0.3+  | bitbang (SPI) mode flag
+   BYTE  | gmod3_vectors_enabled |   0.3+  | hardware vectors flag
+   BYTE  | eeprom_cs             |   0.3+  | SPI chip select line (active low)
+   BYTE  | eeprom_clock          |   0.3+  | SPI clock line
+   BYTE  | eeprom_data_in        |   0.3+  | SPI data line to the flash
+   BYTE  | eeprom_data_out       |   0.3+  | last SPI data read from the flash
 
    followed by SPI flash module
 */
 
 static const char snap_module_name[] = "CARTGMOD3";
 #define SNAP_MAJOR   0
-#define SNAP_MINOR   2
+#define SNAP_MINOR   3
 
 int gmod3_snapshot_write_module(snapshot_t *s)
 {
@@ -625,6 +631,12 @@ int gmod3_snapshot_write_module(snapshot_t *s)
         || SMW_B(m, (uint8_t)gmod3_bank) < 0
         || SMW_DW(m, gmod3_flashsize) < 0
         || SMW_BA(m, gmod3_rom, gmod3_flashsize) < 0
+        || SMW_B(m, (uint8_t)gmod3_bitbang_enabled) < 0
+        || SMW_B(m, (uint8_t)gmod3_vectors_enabled) < 0
+        || SMW_B(m, (uint8_t)eeprom_cs) < 0
+        || SMW_B(m, (uint8_t)eeprom_clock) < 0
+        || SMW_B(m, (uint8_t)eeprom_data_in) < 0
+        || SMW_B(m, (uint8_t)eeprom_data_out) < 0
     ) {
         snapshot_module_close(m);
         return -1;
@@ -686,6 +698,18 @@ int gmod3_snapshot_read_module(snapshot_t *s)
         && (gmod3_flashsize != GMOD3_8MB_FLASH_SIZE)
         && (gmod3_flashsize != GMOD3_16MB_FLASH_SIZE)) {
         goto fail;
+    }
+
+    if (!snapshot_version_is_smaller(vmajor, vminor, 0, 3)) {
+        if (0
+            || SMR_B_INT(m, &gmod3_bitbang_enabled) < 0
+            || SMR_B_INT(m, &gmod3_vectors_enabled) < 0
+            || SMR_B_INT(m, &eeprom_cs) < 0
+            || SMR_B_INT(m, &eeprom_clock) < 0
+            || SMR_B_INT(m, &eeprom_data_in) < 0
+            || SMR_B_INT(m, &eeprom_data_out) < 0) {
+            goto fail;
+        }
     }
 
     snapshot_module_close(m);

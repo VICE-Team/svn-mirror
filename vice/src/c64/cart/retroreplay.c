@@ -147,8 +147,10 @@ static int freeze_button_pressed = 0;
 
 /* some prototypes are needed */
 static uint8_t retroreplay_io1_read(uint16_t addr);
+static uint8_t retroreplay_io1_peek(uint16_t addr);
 static void retroreplay_io1_store(uint16_t addr, uint8_t value);
 static uint8_t retroreplay_io2_read(uint16_t addr);
+static uint8_t retroreplay_io2_peek(uint16_t addr);
 static void retroreplay_io2_store(uint16_t addr, uint8_t value);
 static int retroreplay_dump(void);
 
@@ -167,7 +169,7 @@ static io_source_t retroreplay_io1_device = {
     retroreplay_io1_store,       /* store function */
     NULL,                        /* NO poke function */
     retroreplay_io1_read,        /* read function */
-    NULL,                        /* TODO: peek function */
+    retroreplay_io1_peek,        /* peek function */
     retroreplay_dump,            /* device state information dump function */
     CARTRIDGE_RETRO_REPLAY,      /* cartridge ID */
     IO_PRIO_NORMAL,              /* normal priority, device read needs to be checked for collisions */
@@ -184,7 +186,7 @@ static io_source_t retroreplay_io2_device = {
     retroreplay_io2_store,       /* store function */
     NULL,                        /* NO poke function */
     retroreplay_io2_read,        /* read function */
-    NULL,                        /* TODO: peek function */
+    retroreplay_io2_peek,        /* peek function */
     retroreplay_dump,            /* device state information dump function */
     CARTRIDGE_RETRO_REPLAY,      /* cartridge ID */
     IO_PRIO_NORMAL,              /* normal priority, device read needs to be checked for collisions */
@@ -320,6 +322,37 @@ uint8_t retroreplay_io1_read(uint16_t addr)
                     if ((rr_cmode != CMODE_ULTIMAX) && (rr_cmode != CMODE_16KGAME)) {
                         retroreplay_io1_device.io_source_valid = 1;
                         return flash040core_read(flashrom_state, rom_offset + ((addr | 0xde00) & 0x1fff) + (roml_bank << 13));
+                    }
+                }
+        }
+    }
+    return 0;
+}
+
+/* same as retroreplay_io1_read(), but without side effects */
+static uint8_t retroreplay_io1_peek(uint16_t addr)
+{
+    if (rr_active) {
+        switch (addr & 0xff) {
+            case 0:
+            case 1:
+                return ((roml_bank & 3) << 3) | ((roml_bank & 4) << 5) |
+                ((roml_bank & 8) << 2) | allow_bank | reu_mapping |
+                rr_hw_flashjumper | (freeze_button_pressed << 2);
+            default:
+                if (rr_clockport_enabled && (addr & 0xff) < 0x10) {
+                    return 0;
+                }
+                if ((reu_mapping) && (!rr_frozen)) {
+                    if (export_ram || export_ram_at_a000) {
+                        if (allow_bank) {
+                            return export_ram0[0x1e00 + (addr & 0xff) + ((roml_bank & 3) << 13)];
+                        } else {
+                            return export_ram0[0x1e00 + (addr & 0xff)];
+                        }
+                    }
+                    if ((rr_cmode != CMODE_ULTIMAX) && (rr_cmode != CMODE_16KGAME)) {
+                        return flash040core_peek(flashrom_state, rom_offset + ((addr | 0xde00) & 0x1fff) + (roml_bank << 13));
                     }
                 }
         }
@@ -494,6 +527,26 @@ uint8_t retroreplay_io2_read(uint16_t addr)
             if ((rr_cmode != CMODE_ULTIMAX) && (rr_cmode != CMODE_16KGAME)) {
                 retroreplay_io2_device.io_source_valid = 1;
                 return flash040core_read(flashrom_state, rom_offset + ((addr | 0xdf00) & 0x1fff) + (roml_bank << 13));
+            }
+        }
+    }
+    return 0;
+}
+
+/* same as retroreplay_io2_read(), but without side effects */
+static uint8_t retroreplay_io2_peek(uint16_t addr)
+{
+    if (rr_active) {
+        if ((!reu_mapping) && (!rr_frozen)) {
+            if (export_ram || export_ram_at_a000) {
+                if (allow_bank) {
+                    return export_ram0[0x1f00 + (addr & 0xff) + ((roml_bank & 3) << 13)];
+                } else {
+                    return export_ram0[0x1f00 + (addr & 0xff)];
+                }
+            }
+            if ((rr_cmode != CMODE_ULTIMAX) && (rr_cmode != CMODE_16KGAME)) {
+                return flash040core_peek(flashrom_state, rom_offset + ((addr | 0xdf00) & 0x1fff) + (roml_bank << 13));
             }
         }
     }
