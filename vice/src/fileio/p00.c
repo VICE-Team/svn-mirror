@@ -375,6 +375,8 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
     char *fname = NULL;
     int type;
     int reclen = 0;
+    int reopen_read_write = 0;
+    char *reopen_name = NULL;
 
     if (command & FILEIO_COMMAND_FSNAME) {
         fname = lib_strdup(file_name);
@@ -398,6 +400,8 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
             (command & FILEIO_COMMAND_MASK) == FILEIO_COMMAND_READ_WRITE) {
         fname = p00_file_create(file_name, path, open_type);
         command = (command & ~FILEIO_COMMAND_MASK) | FILEIO_COMMAND_WRITE;
+        /* p00_file_create has opened the file write-only, but this is REL and we need rw */
+        reopen_read_write = 1;
     }
 
     if (fname == NULL) {
@@ -407,9 +411,13 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
     type = p00_check_name(fname);
 
     rawfile = rawfile_open(fname, path, command & FILEIO_COMMAND_MASK);
+    if (reopen_read_write) {
+        reopen_name = lib_strdup(fname);
+    }
     lib_free(fname);
 
     if (rawfile == NULL) {
+        lib_free(reopen_name);
         return NULL;
     }
 
@@ -440,10 +448,22 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
             memset(rname, 0, sizeof(rname));
             strncpy(rname, file_name, 16);
             if (p00_write_header(rawfile, (uint8_t *)rname, reclen) < 0) {
+                lib_free(reopen_name);
                 rawfile_destroy(rawfile);
                 return NULL;
             }
             break;
+    }
+
+    /* The file and its header exist now, re-open as read+write if needed */
+    if (reopen_name != NULL) {
+        rawfile_destroy(rawfile);
+        rawfile = rawfile_open(reopen_name, path, FILEIO_COMMAND_READ_WRITE);
+        lib_free(reopen_name);
+        if (rawfile == NULL) {
+            return NULL;
+        }
+        rawfile_seek(rawfile, P00_HDR_LEN, SEEK_SET);
     }
 
     if (open_type == FILEIO_TYPE_REL && reclenp) {
