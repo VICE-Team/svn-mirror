@@ -1845,6 +1845,18 @@ static void ciacore_intsdr_entry(CLOCK offset, void *data)
     cia_ifr_catchup(cia_context, rclk);
     if (cia_context->ifr_clock == rclk) { /* don't call it twice */
         cia_ifr_current(cia_context, rclk, CIA_IFR_CUR_NXT);
+    } else if (cia_context->new_irqflags) {
+        /*
+         * Another alarm of this CIA (timer A/B, idle) has already run the
+         * IFR delay line for this cycle, before the SDR flag was set. Make
+         * sure the next cycle is run soon, or the new flag would only be
+         * seen at the next CIA event (up to CIA_MAX_IDLE_CYCLES later).
+         * See ciacore_inttod_entry().
+         */
+        CLOCK idleclk = alarm_clk(cia_context->idle_alarm);
+        if (idleclk == 0 || idleclk > cia_context->ifr_clock) {
+            alarm_set(cia_context->idle_alarm, cia_context->ifr_clock);
+        }
     }
 }
 
@@ -2020,6 +2032,17 @@ static void ciacore_inttod_entry(CLOCK offset, void *data)
     cia_ifr_catchup(cia_context, rclk);
     if (cia_context->ifr_clock == rclk) { /* don't call it twice */
         cia_ifr_current(cia_context, rclk, CIA_IFR_CUR_NXT);
+    } else if (cia_context->new_irqflags) {
+        /*
+         * Another alarm of this CIA (timer A/B) has already run the IFR
+         * delay line for this cycle, before the TOD alarm flag was set.
+         * Make sure the next cycle is run soon, or the new flag would only
+         * be seen at the next CIA event (up to CIA_MAX_IDLE_CYCLES later).
+         */
+        CLOCK idleclk = alarm_clk(cia_context->idle_alarm);
+        if (idleclk == 0 || idleclk > cia_context->ifr_clock) {
+            alarm_set(cia_context->idle_alarm, cia_context->ifr_clock);
+        }
     }
 }
 

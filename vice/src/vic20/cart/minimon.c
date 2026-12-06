@@ -205,7 +205,7 @@ static void clear_ram(void)
 static void clear_eprom(void)
 {
     DBG(("clear_rom: clear buffer with EPROM pattern"));
-    memset(minimon_rom, CART_ROM_SIZE, 0xff);
+    memset(minimon_rom, 0xff, CART_ROM_SIZE);
 }
 
 static void allocate_rom(void)

@@ -58,66 +58,98 @@ static log_t tape_snapshot_log = LOG_DEFAULT;
 #define T64IMAGE_SNAP_MAJOR 1
 #define T64IMAGE_SNAP_MINOR 1
 
-static int tape_snapshot_write_t64image_module(int port, snapshot_t *s)
+static void tape_snapshot_open_log(void)
+{
+    if (tape_snapshot_log == LOG_DEFAULT) {
+        tape_snapshot_log = log_open("Tape Snapshot");
+    }
+}
+
+/* Write the whole tape image file `ftap' into a new snapshot module `name':
+   a DWORD with the size followed by the file data. The file position is kept.
+
+   Returns 0 on success, -1 on error. */
+static int tape_snapshot_write_image_module(snapshot_t *s, FILE *ftap,
+                                            const char *name,
+                                            uint8_t major, uint8_t minor)
 {
     snapshot_module_t *m;
-    FILE *ftap;
-    long pos, t64_size;
+    long pos;
+    long size;
     uint8_t buffer[256];
-    int i;
+    size_t len;
+    int ret = -1;
 
-    m = snapshot_module_create(s, "T64IMAGE", T64IMAGE_SNAP_MAJOR, T64IMAGE_SNAP_MINOR);
-    if (m == NULL) {
+    if (ftap == NULL) {
+        log_error(tape_snapshot_log, "%s: tape image file is not open.", name);
         return -1;
     }
 
-    /* get the file descriptor */
-    ftap = ((t64_t*)tape_image_dev[port]->data)->fd;
-    if (!ftap) {
-        log_error(tape_snapshot_log, "Cannot open t64 file for reading");
+    m = snapshot_module_create(s, name, major, minor);
+    if (m == NULL) {
         return -1;
     }
 
     /* remember current position */
     pos = ftell(ftap);
-
-    /* move to end and get size of file */
-    if (fseek(ftap, 0, SEEK_END) != 0) {
-        log_error(tape_snapshot_log, "Cannot move to end of t64 file");
-        return -1;
+    if (pos < 0 || fseek(ftap, 0, SEEK_END) != 0) {
+        log_error(tape_snapshot_log, "%s: cannot move to the end of the tape image.", name);
+        goto out;
+    }
+    size = ftell(ftap);
+    if (size < 0) {
+        log_error(tape_snapshot_log, "%s: cannot get the size of the tape image.", name);
+        goto out;
+    }
+    if (SMW_DW(m, (uint32_t)size) < 0) {
+        log_error(tape_snapshot_log, "%s: cannot write the size of the tape image.", name);
+        goto out;
     }
 
-    t64_size = ftell(ftap);
-    if (SMW_DW(m, (unsigned int)t64_size)) {
-        fseek(ftap, pos, SEEK_SET);
-        log_error(tape_snapshot_log, "Cannot write size of t64 image");
-    }
-
-    /* move to beginning */
     if (fseek(ftap, 0, SEEK_SET) != 0) {
-        log_error(tape_snapshot_log, "Cannot move to beginning of t64 file");
-        return -1;
+        log_error(tape_snapshot_log, "%s: cannot move to the start of the tape image.", name);
+        goto out;
     }
 
-    /* read every BYTE and write to snapshot module */
-    while (t64_size > 0) {
-        i = (int)fread(buffer, 1, 256, ftap);
-        if (SMW_BA(m, buffer, i) < 0) {
-            log_error(tape_snapshot_log, "Cannot write t64 image");
-            fseek(ftap, pos, SEEK_SET);
-            return -1;
+    /* copy the file to the snapshot module */
+    while (size > 0) {
+        len = fread(buffer, 1, sizeof(buffer), ftap);
+        if (len == 0) {
+            /* the file got shorter, or a read error */
+            log_error(tape_snapshot_log, "%s: cannot read the tape image.", name);
+            goto out;
         }
-        t64_size -= i;
+        if ((long)len > size) {
+            len = (size_t)size;
+        }
+        if (SMW_BA(m, buffer, (unsigned int)len) < 0) {
+            log_error(tape_snapshot_log, "%s: cannot write the tape image.", name);
+            goto out;
+        }
+        size -= (long)len;
     }
+    ret = 0;
 
+out:
     /* restore position */
-    fseek(ftap, pos, SEEK_SET);
-
-    if (snapshot_module_close(m) < 0) {
-        return -1;
+    if (pos >= 0) {
+        fseek(ftap, pos, SEEK_SET);
     }
+    if (snapshot_module_close(m) < 0) {
+        ret = -1;
+    }
+    return ret;
+}
 
-    return 0;
+static int tape_snapshot_write_t64image_module(int port, snapshot_t *s)
+{
+    t64_t *t64 = (t64_t*)tape_image_dev[port]->data;
+
+    return tape_snapshot_write_image_module(s,
+                                            t64 != NULL ? t64->fd : NULL,
+                                            "T64IMAGE",
+                                            T64IMAGE_SNAP_MAJOR,
+                                            T64IMAGE_SNAP_MINOR);
 }
 
 
@@ -223,65 +255,13 @@ static int tape_snapshot_read_t64image_module(int port, snapshot_t *s)
 
 static int tape_snapshot_write_tapimage_module(int port, snapshot_t *s)
 {
-    snapshot_module_t *m;
-    FILE *ftap;
-    long pos, tap_size;
-    uint8_t buffer[256];
-    int i;
+    tap_t *tap = (tap_t*)tape_image_dev[port]->data;
 
-    m = snapshot_module_create(s, "TAPIMAGE", TAPIMAGE_SNAP_MAJOR,
-                               TAPIMAGE_SNAP_MINOR);
-    if (m == NULL) {
-        return -1;
-    }
-
-    /* get the file descriptor */
-    ftap = ((tap_t*)tape_image_dev[port]->data)->fd;
-    if (!ftap) {
-        log_error(tape_snapshot_log, "Cannot open tapfile for reading");
-        return -1;
-    }
-
-    /* remember current position */
-    pos = ftell(ftap);
-
-    /* move to end and get size of file */
-    if (fseek(ftap, 0, SEEK_END) != 0) {
-        log_error(tape_snapshot_log, "Cannot move to end of tapfile");
-        return -1;
-    }
-
-    tap_size = ftell(ftap);
-    if (SMW_DW(m, (unsigned int)tap_size)) {
-        fseek(ftap, pos, SEEK_SET);
-        log_error(tape_snapshot_log, "Cannot write size of tap image");
-    }
-
-    /* move to beginning */
-    if (fseek(ftap, 0, SEEK_SET) != 0) {
-        log_error(tape_snapshot_log, "Cannot move to beginning of tapfile");
-        return -1;
-    }
-
-    /* read every BYTE and write to snapshot module */
-    while (tap_size > 0) {
-        i = (int)fread(buffer, 1, 256, ftap);
-        if (SMW_BA(m, buffer, i) < 0) {
-            log_error(tape_snapshot_log, "Cannot write tap image");
-            fseek(ftap, pos, SEEK_SET);
-            return -1;
-        }
-        tap_size -= i;
-    }
-
-    /* restore position */
-    fseek(ftap, pos, SEEK_SET);
-
-    if (snapshot_module_close(m) < 0) {
-        return -1;
-    }
-
-    return 0;
+    return tape_snapshot_write_image_module(s,
+                                            tap != NULL ? tap->fd : NULL,
+                                            "TAPIMAGE",
+                                            TAPIMAGE_SNAP_MAJOR,
+                                            TAPIMAGE_SNAP_MINOR);
 }
 
 
@@ -326,6 +306,8 @@ int tape_snapshot_write_module(int port, snapshot_t *s, int save_image)
     snapshot_module_t *m;
     tap_t *tap;
     t64_t *t64;
+
+    tape_snapshot_open_log();
 
     if (tape_image_dev[port] == NULL ||
         tape_image_dev[port]->name == NULL) {
@@ -410,6 +392,8 @@ int tape_snapshot_read_module(int port, snapshot_t *s)
     t64_t *t64;
     int imagefound = 0;
     int rc;
+
+    tape_snapshot_open_log();
 
     /* the actual image comes first */
     rc = tape_snapshot_read_tapimage_module(port, s);
