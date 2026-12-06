@@ -417,7 +417,8 @@ static void init_drawing_tables(void)
         uint32_t __m;                                               \
         int __p;                                                 \
                                                                  \
-        for (__m = 1 << ((size) - 1), __p = 0;                   \
+        /* size can be 0, then nothing is drawn */               \
+        for (__m = ((size) > 0) ? (1U << ((size) - 1)) : 0, __p = 0; \
              __p < (size);                                       \
              __p++, __m >>= 1) {                                 \
             if ((msk) & __m) {                                   \
@@ -558,7 +559,7 @@ inline static void draw_hires_sprite_expanded(uint8_t *data_ptr, int n,
     int spritex_unwrapped = (sprite_status->sprites[n].x + vicii.sprite_wrap_x)
                             % vicii.sprite_wrap_x;
 
-    sprmsk = (sprite_doubling_table[data_ptr[0]] << 16) | sprite_doubling_table[data_ptr[1]];
+    sprmsk = ((uint32_t)sprite_doubling_table[data_ptr[0]] << 16) | sprite_doubling_table[data_ptr[1]];
 
 
     if (spritex_unwrapped > SPRITE_EXPANDED_REPEAT_PIXELS_START(n)
@@ -566,6 +567,12 @@ inline static void draw_hires_sprite_expanded(uint8_t *data_ptr, int n,
         /* sprite #n repeats pixel SPRITE_REPEAT_BEGIN(n)-1 up to SPRITE_REPEAT_BEGIN(n)+6 */
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
+        if (size <= 0) {
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
+            return;
+        }
         must_repeat_pixels = (size > 0);
         if (size1 > size) {
             size1 = size;
@@ -582,7 +589,7 @@ inline static void draw_hires_sprite_expanded(uint8_t *data_ptr, int n,
         }
     }
 
-    collmsk = ((((msk_ptr[1] << 24) | (msk_ptr[2] << 16)
+    collmsk = (((((uint32_t)msk_ptr[1] << 24) | (msk_ptr[2] << 16)
                  | (msk_ptr[3] << 8) | msk_ptr[4]) << lshift)
                | (msk_ptr[5] >> (8 - lshift)));
 
@@ -679,6 +686,12 @@ inline static void draw_hires_sprite_normal(uint8_t *data_ptr, int n,
         /* sprite #n repeats pixel SPRITE_REPEAT_BEGIN(n)-1 up to SPRITE_REPEAT_BEGIN(n)+6 */
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
+        if (size <= 0) {
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
+            return;
+        }
         must_repeat_pixels = (size > 0);
 
         if (must_repeat_pixels) {
@@ -767,11 +780,11 @@ inline static void draw_mc_sprite_expanded(uint8_t *data_ptr, int n, uint32_t *c
                             % vicii.sprite_wrap_x;
 
     mcsprmsk = (data_ptr[0] << 16) | (data_ptr[1] << 8) | data_ptr[2];
-    collmsk = ((((msk_ptr[1] << 24) | (msk_ptr[2] << 16)
+    collmsk = (((((uint32_t)msk_ptr[1] << 24) | (msk_ptr[2] << 16)
                  | (msk_ptr[3] << 8) | msk_ptr[4]) << lshift)
                | (msk_ptr[5] >> (8 - lshift)));
 
-    sprmsk = (sprite_doubling_table[mcsprtable[data_ptr[0]]] << 16)
+    sprmsk = ((uint32_t)sprite_doubling_table[mcsprtable[data_ptr[0]]] << 16)
              | sprite_doubling_table[mcsprtable[data_ptr[1]]];
 
     trim_size = 32;
@@ -788,7 +801,7 @@ inline static void draw_mc_sprite_expanded(uint8_t *data_ptr, int n, uint32_t *c
         collmsk = (collmsk << 2 ) | (((msk_ptr[5] << 8) | msk_ptr[6]) >> (14 - lshift));
         data0 = (data_ptr[0] << 1) | (data_ptr[1] >> 7);
         data1 = (data_ptr[1] << 1);
-        sprmsk = (sprite_doubling_table[mcsprtable[data0]] << 16) | sprite_doubling_table[mcsprtable[data1]];
+        sprmsk = ((uint32_t)sprite_doubling_table[mcsprtable[data0]] << 16) | sprite_doubling_table[mcsprtable[data1]];
     }
 
     if (delayed_load) {
@@ -929,7 +942,7 @@ inline static void draw_mc_sprite_normal(uint8_t *data_ptr, int n, uint32_t *c,
                             % vicii.sprite_wrap_x;
 
     mcsprmsk = (data_ptr[0] << 16) | (data_ptr[1] << 8) | data_ptr[2];
-    collmsk = ((((msk_ptr[0] << 24) | (msk_ptr[1] << 16)
+    collmsk = (((((uint32_t)msk_ptr[0] << 24) | (msk_ptr[1] << 16)
                  | (msk_ptr[2] << 8) | msk_ptr[3]) << lshift)
                | (msk_ptr[4] >> (8 - lshift)));
     sprmsk = ((mcsprtable[data_ptr[0]] << 16)
