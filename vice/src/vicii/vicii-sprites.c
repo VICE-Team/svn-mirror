@@ -417,7 +417,8 @@ static void init_drawing_tables(void)
         uint32_t __m;                                               \
         int __p;                                                 \
                                                                  \
-        for (__m = 1U << ((size) - 1), __p = 0;                  \
+        /* size can be 0, then nothing is drawn */               \
+        for (__m = ((size) > 0) ? (1U << ((size) - 1)) : 0, __p = 0; \
              __p < (size);                                       \
              __p++, __m >>= 1) {                                 \
             if ((msk) & __m) {                                   \
