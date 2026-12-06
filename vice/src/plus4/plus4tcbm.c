@@ -227,6 +227,15 @@ uint8_t plus4tcbm1_read(uint16_t addr)
     return 0;
 }
 
+uint8_t plus4tcbm1_peek(uint16_t addr)
+{
+    if (diskunit_context[0]->enable
+        && diskunit_context[0]->type == DRIVE_TYPE_1551) {
+        return tiatcbm_read(addr, 0);
+    }
+    return 0;
+}
+
 void plus4tcbm1_store(uint16_t addr, uint8_t value)
 {
     if (diskunit_context[0]->enable
@@ -241,6 +250,15 @@ uint8_t plus4tcbm2_read(uint16_t addr)
     if (diskunit_context[1]->enable
         && diskunit_context[1]->type == DRIVE_TYPE_1551) {
         drive_catch_up_one_hook(diskunit_context[1], maincpu_clk);
+        return tiatcbm_read(addr, 1);
+    }
+    return 0;
+}
+
+uint8_t plus4tcbm2_peek(uint16_t addr)
+{
+    if (diskunit_context[1]->enable
+        && diskunit_context[1]->type == DRIVE_TYPE_1551) {
         return tiatcbm_read(addr, 1);
     }
     return 0;

@@ -548,6 +548,12 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
         return -1;
     }
 
+    /* reject snapshot modules newer than what we can handle */
+    if (snapshot_version_is_bigger(major, minor, SNAP_MAJOR, SNAP_MINOR)) {
+        snapshot_set_error(SNAPSHOT_MODULE_HIGHER_VERSION);
+        goto fail;
+    }
+
     /* Before we start make sure all devices are reset.  */
     drivecpu65c02_reset(drv);
 

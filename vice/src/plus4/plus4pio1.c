@@ -44,22 +44,13 @@ static uint8_t pio1_data = 0xff;
 /* Tape sense line: 1 = some button pressed, 0 = no buttons pressed, or datasette not connected.  */
 static int tape_sense = 0;
 
-uint8_t pio1_read(uint16_t addr)
+/* value of the port lines */
+static uint8_t pio1_get(void)
 {
-    int has_pio1 = userport_get_active_state();
-    uint8_t pio1_value;
+    uint8_t pio1_value = 0;
 
-    if (has_pio1) {
-        pio1_value = 0xff;
-    } else {
-        pio1_value = 0;
-    }
-
-    /*  Correct clock */
-    ted_handle_pending_alarms(0);
-
-    if (has_pio1) {
-         pio1_value = read_userport_pbx(pio1_data);
+    if (userport_get_active_state()) {
+        pio1_value = read_userport_pbx(pio1_data);
     }
 
     if (tape_sense) {
@@ -67,6 +58,19 @@ uint8_t pio1_read(uint16_t addr)
     }
 
     return pio1_value;
+}
+
+uint8_t pio1_read(uint16_t addr)
+{
+    /*  Correct clock */
+    ted_handle_pending_alarms(0);
+
+    return pio1_get();
+}
+
+uint8_t pio1_peek(uint16_t addr)
+{
+    return pio1_get();
 }
 
 void pio1_store(uint16_t addr, uint8_t value)

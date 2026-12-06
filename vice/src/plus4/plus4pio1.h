@@ -31,6 +31,7 @@
 #include "types.h"
 
 uint8_t pio1_read(uint16_t addr);
+uint8_t pio1_peek(uint16_t addr);
 void pio1_store(uint16_t addr, uint8_t value);
 
 void pio1_set_tape_sense(int sense);
