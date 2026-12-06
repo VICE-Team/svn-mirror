@@ -41,6 +41,7 @@
 #include "tape-snapshot.h"
 #include "tape.h"
 #include "types.h"
+#include "zfile.h"
 
 
 /* Logging.  */
@@ -120,64 +121,92 @@ static int tape_snapshot_write_t64image_module(int port, snapshot_t *s)
 }
 
 
-static int tape_snapshot_read_t64image_module(int port, snapshot_t *s)
+/* Read the tape image stored in snapshot module `name' into a temporary
+   file and attach that to the datasette at `port'. The temporary file is
+   deleted when the image is detached again.
+
+   Returns 0 when the image was attached, 1 if the snapshot has no such
+   module, and -1 on error. */
+static int tape_snapshot_read_image_module(int port, snapshot_t *s,
+                                           const char *name,
+                                           uint8_t major_max,
+                                           uint8_t minor_max)
 {
     uint8_t major_version, minor_version;
     snapshot_module_t *m;
     uint8_t *buffer;
     char *filename = NULL;
-    long t64_size = -1;
     FILE *ftap;
+    uint32_t size;
 
-    m = snapshot_module_open(s, "T64IMAGE",
-                             &major_version, &minor_version);
+    m = snapshot_module_open(s, name, &major_version, &minor_version);
     if (m == NULL) {
-        /* no T64 image found */
-        return -1;
+        /* no image found */
+        return 1;
     }
 
-    if (snapshot_version_is_bigger(major_version, minor_version, T64IMAGE_SNAP_MAJOR, T64IMAGE_SNAP_MINOR)) {
+    if (snapshot_version_is_bigger(major_version, minor_version, major_max, minor_max)) {
         log_error(tape_snapshot_log,
                   "Snapshot module version (%d.%d) newer than %d.%d.",
                   major_version, minor_version,
-                  T64IMAGE_SNAP_MAJOR, T64IMAGE_SNAP_MINOR);
+                  major_max, minor_max);
     }
+
+    if (SMR_DW(m, &size) < 0
+        || size == 0
+        || size > snapshot_module_get_remaining(m)) {
+        log_error(tape_snapshot_log, "Invalid %s snapshot module.", name);
+        snapshot_module_close(m);
+        return -1;
+    }
+
+    buffer = lib_malloc(size);
+    if (SMR_BA(m, buffer, size) < 0) {
+        log_error(tape_snapshot_log, "Invalid %s snapshot module.", name);
+        lib_free(buffer);
+        snapshot_module_close(m);
+        return -1;
+    }
+    snapshot_module_close(m);
 
     /* create temporary file */
-    /* FIXME: Where is this file deleted? */
     ftap = archdep_mkstemp_fd(&filename, MODE_WRITE);
-
     if (ftap == NULL) {
         log_error(tape_snapshot_log, "Could not create temporary file!");
-        snapshot_module_close(m);
-        goto fail;
+        lib_free(buffer);
+        return -1;
     }
 
-    SMR_DW_UL(m, (unsigned long *)&t64_size);
-
-    buffer = lib_malloc(t64_size);
-
-    SMR_BA(m, buffer, (unsigned int)t64_size);
-
-    if (fwrite(buffer, t64_size, 1, ftap) != 1) {
-        log_error(tape_snapshot_log, "Could not create temporary file");
-        log_error(tape_snapshot_log, "filename=%s", filename);
-        snapshot_module_close(m);
+    if (fwrite(buffer, size, 1, ftap) != 1) {
+        log_error(tape_snapshot_log, "Could not write temporary file %s", filename);
+        lib_free(buffer);
         fclose(ftap);
-        goto fail;
+        archdep_remove(filename);
+        lib_free(filename);
+        return -1;
     }
-
     lib_free(buffer);
     fclose(ftap);
-    tape_image_attach(port + 1, filename);
 
+    if (tape_image_attach(port + 1, filename) < 0) {
+        archdep_remove(filename);
+        lib_free(filename);
+        return -1;
+    }
+
+    /* delete the temporary file when the tape image is closed */
+    if (zfile_close_action(filename, ZFILE_DEL, NULL) < 0) {
+        log_warning(tape_snapshot_log, "Temporary file %s is not deleted.", filename);
+    }
     lib_free(filename);
-    snapshot_module_close(m);
     return 0;
+}
 
-fail:
-    lib_free(filename);
-    return -1;
+static int tape_snapshot_read_t64image_module(int port, snapshot_t *s)
+{
+    return tape_snapshot_read_image_module(port, s, "T64IMAGE",
+                                           T64IMAGE_SNAP_MAJOR,
+                                           T64IMAGE_SNAP_MINOR);
 }
 
 
@@ -258,61 +287,9 @@ static int tape_snapshot_write_tapimage_module(int port, snapshot_t *s)
 
 static int tape_snapshot_read_tapimage_module(int port, snapshot_t *s)
 {
-    uint8_t major_version, minor_version;
-    snapshot_module_t *m;
-    char *filename = NULL;
-    FILE *ftap;
-    uint8_t *buffer;
-    long tap_size = -1;
-
-    m = snapshot_module_open(s, "TAPIMAGE",
-                             &major_version, &minor_version);
-    if (m == NULL) {
-        /* no TAP image found */
-        return -1;
-    }
-
-    if (snapshot_version_is_bigger(major_version, minor_version, TAPIMAGE_SNAP_MAJOR, TAPIMAGE_SNAP_MINOR)) {
-        log_error(tape_snapshot_log,
-                  "Snapshot module version (%d.%d) newer than %d.%d.",
-                  major_version, minor_version,
-                  TAPIMAGE_SNAP_MAJOR, TAPIMAGE_SNAP_MINOR);
-    }
-
-    /* create temporary file */
-    /* FIXME: Where is this file deleted? */
-    ftap = archdep_mkstemp_fd(&filename, MODE_WRITE);
-
-    if (ftap == NULL) {
-        log_error(tape_snapshot_log, "Could not create temporary file!");
-        snapshot_module_close(m);
-        goto fail;
-    }
-
-    SMR_DW_UL(m, (unsigned long *)&tap_size);
-
-    buffer = lib_malloc(tap_size);
-
-    SMR_BA(m, buffer, (unsigned int)tap_size);
-
-    if (fwrite(buffer, tap_size, 1, ftap) != 1) {
-        log_error(tape_snapshot_log, "Could not create temporary file");
-        log_error(tape_snapshot_log, "filename=%s", filename);
-        snapshot_module_close(m);
-        fclose(ftap);
-        goto fail;
-    }
-
-    lib_free(buffer);
-    fclose(ftap);
-    tape_image_attach(port + 1, filename);
-    lib_free(filename);
-    snapshot_module_close(m);
-    return 0;
-
-fail:
-    lib_free(filename);
-    return -1;
+    return tape_snapshot_read_image_module(port, s, "TAPIMAGE",
+                                           TAPIMAGE_SNAP_MAJOR,
+                                           TAPIMAGE_SNAP_MINOR);
 }
 
 
@@ -432,10 +409,19 @@ int tape_snapshot_read_module(int port, snapshot_t *s)
     tap_t *tap;
     t64_t *t64;
     int imagefound = 0;
+    int rc;
 
     /* the actual image comes first */
-    imagefound |= (tape_snapshot_read_tapimage_module(port, s) == 0);
-    imagefound |= (tape_snapshot_read_t64image_module(port, s) == 0);
+    rc = tape_snapshot_read_tapimage_module(port, s);
+    if (rc < 0) {
+        return -1;
+    }
+    imagefound |= (rc == 0);
+    rc = tape_snapshot_read_t64image_module(port, s);
+    if (rc < 0) {
+        return -1;
+    }
+    imagefound |= (rc == 0);
 
     if (imagefound == 0) {
         /* no tape attached */
