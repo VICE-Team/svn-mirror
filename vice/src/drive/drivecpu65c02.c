@@ -447,7 +447,7 @@ static void drivecpu65c02_set_bank_base(void *context)
 
 /* ------------------------------------------------------------------------- */
 
-/* DRIVECPU65C02 1.3 snapshot module format:
+/* DRIVECPU65C02 1.4 snapshot module format:
 
    type  | name                 | description
    ------------------------------------------
@@ -459,10 +459,10 @@ static void drivecpu65c02_set_bank_base(void *context)
    WORD  | pc                   |
    UBYTE | status               |
    DWORD | last_opcode_info     |
-   CLOCK | last_clk             |
-   CLOCK | cycle_accum          |
-   CLOCK | last_exc_cycles      |
-   CLOCK | stop_clk             |
+   CLOCK | last_clk             | was written as DWORD before 1.4
+   CLOCK | cycle_accum          | was written as DWORD before 1.4
+   CLOCK | last_exc_cycles      | was written as DWORD before 1.4
+   CLOCK | stop_clk             | was written as DWORD before 1.4
    UBYTE | cpu_last_data        |
    ARRAY | drive RAM            | size depends on drive
 
@@ -470,7 +470,22 @@ static void drivecpu65c02_set_bank_base(void *context)
 */
 
 #define SNAP_MAJOR 1
-#define SNAP_MINOR 3
+#define SNAP_MINOR 4
+
+/* read a CLOCK field as DWORD for pre-1.4 snapshots */
+static int read_clock(snapshot_module_t *m, CLOCK *value, int old_format)
+{
+    uint32_t dword;
+
+    if (!old_format) {
+        return SMR_CLOCK(m, value);
+    }
+    if (SMR_DW(m, &dword) < 0) {
+        return -1;
+    }
+    *value = dword;
+    return 0;
+}
 
 int drivecpu65c02_snapshot_write_module(diskunit_context_t *drv, snapshot_t *s)
 {
@@ -486,7 +501,7 @@ int drivecpu65c02_snapshot_write_module(diskunit_context_t *drv, snapshot_t *s)
     }
 
     if (0
-        || SMW_DW(m, (uint32_t) *(drv->clk_ptr)) < 0
+        || SMW_CLOCK(m, *(drv->clk_ptr)) < 0
         || SMW_B(m, (uint8_t)R65C02_REGS_GET_A(&(cpu->cpu_R65C02_regs))) < 0
         || SMW_B(m, (uint8_t)R65C02_REGS_GET_X(&(cpu->cpu_R65C02_regs))) < 0
         || SMW_B(m, (uint8_t)R65C02_REGS_GET_Y(&(cpu->cpu_R65C02_regs))) < 0
@@ -494,10 +509,10 @@ int drivecpu65c02_snapshot_write_module(diskunit_context_t *drv, snapshot_t *s)
         || SMW_W(m, (uint16_t)R65C02_REGS_GET_PC(&(cpu->cpu_R65C02_regs))) < 0
         || SMW_B(m, (uint8_t)R65C02_REGS_GET_STATUS(&(cpu->cpu_R65C02_regs))) < 0
         || SMW_DW(m, (uint32_t)(cpu->last_opcode_info)) < 0
-        || SMW_DW(m, (uint32_t)(cpu->last_clk)) < 0
-        || SMW_DW(m, (uint32_t)(cpu->cycle_accum)) < 0
-        || SMW_DW(m, (uint32_t)(cpu->last_exc_cycles)) < 0
-        || SMW_DW(m, (uint32_t)(cpu->stop_clk)) < 0
+        || SMW_CLOCK(m, cpu->last_clk) < 0
+        || SMW_CLOCK(m, cpu->cycle_accum) < 0
+        || SMW_CLOCK(m, cpu->last_exc_cycles) < 0
+        || SMW_CLOCK(m, cpu->stop_clk) < 0
         || SMW_B(m, cpu->cpu_last_data) < 0
         ) {
         goto fail;
@@ -540,6 +555,7 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
     uint8_t a, x, y, sp, status;
     uint16_t pc;
     drivecpu_context_t *cpu;
+    int old_format;
 
     cpu = drv->cpu;
 
@@ -553,13 +569,13 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
         snapshot_set_error(SNAPSHOT_MODULE_HIGHER_VERSION);
         goto fail;
     }
+    old_format = snapshot_version_is_smaller(major, minor, 1, 4);
 
     /* Before we start make sure all devices are reset.  */
     drivecpu65c02_reset(drv);
 
-    /* XXX: Assumes `CLOCK' is the same size as a `DWORD'.  */
     if (0
-        || SMR_CLOCK(m, drv->clk_ptr) < 0
+        || read_clock(m, drv->clk_ptr, old_format) < 0
         || SMR_B(m, &a) < 0
         || SMR_B(m, &x) < 0
         || SMR_B(m, &y) < 0
@@ -567,10 +583,10 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
         || SMR_W(m, &pc) < 0
         || SMR_B(m, &status) < 0
         || SMR_DW_UINT(m, &(cpu->last_opcode_info)) < 0
-        || SMR_CLOCK(m, &(cpu->last_clk)) < 0
-        || SMR_CLOCK(m, &(cpu->cycle_accum)) < 0
-        || SMR_CLOCK(m, &(cpu->last_exc_cycles)) < 0
-        || SMR_CLOCK(m, &(cpu->stop_clk)) < 0
+        || read_clock(m, &(cpu->last_clk), old_format) < 0
+        || read_clock(m, &(cpu->cycle_accum), old_format) < 0
+        || read_clock(m, &(cpu->last_exc_cycles), old_format) < 0
+        || read_clock(m, &(cpu->stop_clk), old_format) < 0
         || SMR_B(m, &(cpu->cpu_last_data)) < 0
         ) {
         goto fail;
