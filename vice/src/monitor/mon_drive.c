@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "attach.h"
+#include "cbmdos.h"
 #include "charset.h"
 #include "diskcontents-block.h"
 #include "diskimage.h"
@@ -70,11 +71,12 @@ void mon_drive_block_cmd(int op, int track, int sector, MON_ADDR addr)
     if (!op) {
         uint8_t readdata[256];
         int i, j, dst;
+        int rc;
         MEMSPACE dest_mem;
 
-        /* We ignore disk error codes here.  */
-        if (vdrive_ext_read_sector(vdrive, drive, readdata, track, sector)
-            < 0) {
+        /* We ignore disk error codes here, except for a block that does not exist */
+        rc = vdrive_ext_read_sector(vdrive, drive, readdata, track, sector);
+        if (rc < 0 || rc == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
             mon_out("Error reading track %d sector %d\n", track, sector);
             return;
         }

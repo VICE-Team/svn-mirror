@@ -1030,15 +1030,25 @@ int vdrive_read_sector(vdrive_t *vdrive, uint8_t *buf, unsigned int track, unsig
     if (vdrive->image_mode < 0) {
         return CBMDOS_IPE_NOT_READY;
     }
+    /* no image, or no partition selected */
+    if (vdrive->image == NULL || vdrive->current_offset == UINT32_MAX) {
+        return CBMDOS_IPE_NOT_READY;
+    }
     ret = vdrive_log_to_phy(vdrive, &dadr, track, sector);
     if (ret < 0) {
-        return CBMDOS_IPE_NOT_READY;
+        /* not a block of this partition */
+        return CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
     }
 
 #if 0
     ui_display_drive_track(vdrive->unit - 8, 0, dadr.track * 2);
 #endif
     ret = disk_image_read_sector(vdrive->image, buf, &dadr);
+    /* not a block of this image */
+    if (ret < 0
+        && disk_image_check_sector(vdrive->image, dadr.track, dadr.sector) < 0) {
+        ret = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
+    }
 #ifdef DEBUG_DRIVE
     log_debug(LOG_DEFAULT, "VDRIVE: read_sector %u %u = %d", dadr.track, dadr.sector, ret);
 #endif
