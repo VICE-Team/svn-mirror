@@ -158,6 +158,22 @@ static void mmc_read_buffer_set(uint8_t * data, int size)
     }
 }
 
+/* Queue the response of a command that answers like a block read: the
+   response bytes, then zeros up to MMC_RESPONSE_BLOCK_SIZE bytes. */
+#define MMC_RESPONSE_BLOCK_SIZE 0x200
+
+static void mmc_read_buffer_set_response(uint8_t *data, int size)
+{
+    int i;
+
+    mmc_read_buffer_set(data, size);
+    for (i = size; i < MMC_RESPONSE_BLOCK_SIZE; i++) {
+        mmc_read_buffer[mmc_read_buffer_writeptr] = 0;
+        mmc_read_buffer_writeptr++;
+        mmc_read_buffer_writeptr &= 0xfff;
+    }
+}
+
 static uint8_t mmc_read_buffer_getbyte(void)
 {
     uint8_t value = 0;          /* FIXME */
@@ -578,13 +594,13 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             } else {
                 /* SD v2 */
                 uint8_t cmdresp[0x10] = { 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 1;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x49:             /* CMD9 send CSD */
@@ -595,7 +611,7 @@ static void mmc_execute_cmd(void)
                 uint8_t csdresp[0x10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(csdresp, 0x200);
+                mmc_read_buffer_set_response(csdresp, (int)sizeof(csdresp));
             } else {
                 mmc_card_state = MMC_CARD_DUMMY_READ;
                 mmc_read_firstbyte = 0;
@@ -725,7 +741,7 @@ static void mmc_execute_cmd(void)
 #endif
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x77:             /* CMD77 ? */
@@ -737,7 +753,7 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x7a:             /* CMD58 ? */
@@ -749,13 +765,13 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 0, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             } else {
                 /* SD */
                 uint8_t cmdresp[0x10] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
     }
