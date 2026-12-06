@@ -222,6 +222,7 @@ jobs:
             autotools
             base-devel
             git
+            flex
             mingw-w64-${{ matrix.arch.arch }}-curl
             mingw-w64-${{ matrix.arch.arch }}-docbook-xml
             mingw-w64-${{ matrix.arch.arch }}-docbook-xsl
