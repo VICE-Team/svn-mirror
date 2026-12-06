@@ -566,6 +566,12 @@ inline static void draw_hires_sprite_expanded(uint8_t *data_ptr, int n,
         /* sprite #n repeats pixel SPRITE_REPEAT_BEGIN(n)-1 up to SPRITE_REPEAT_BEGIN(n)+6 */
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
+        if (size <= 0) {
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
+            return;
+        }
         must_repeat_pixels = (size > 0);
         if (size1 > size) {
             size1 = size;
@@ -679,6 +685,12 @@ inline static void draw_hires_sprite_normal(uint8_t *data_ptr, int n,
         /* sprite #n repeats pixel SPRITE_REPEAT_BEGIN(n)-1 up to SPRITE_REPEAT_BEGIN(n)+6 */
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
+        if (size <= 0) {
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
+            return;
+        }
         must_repeat_pixels = (size > 0);
 
         if (must_repeat_pixels) {
