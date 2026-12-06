@@ -217,6 +217,8 @@ jobs:
             autotools
             base-devel
             git
+            flex
+            bison
             mingw-w64-${{ matrix.arch.arch }}-curl
             mingw-w64-${{ matrix.arch.arch }}-docbook-xml
             mingw-w64-${{ matrix.arch.arch }}-docbook-xsl
@@ -253,6 +255,8 @@ jobs:
             autotools
             base-devel
             git
+            flex
+            bison
             mingw-w64-${{ matrix.arch.arch }}-SDL2
             mingw-w64-${{ matrix.arch.arch }}-SDL2_image
             mingw-w64-${{ matrix.arch.arch }}-curl
