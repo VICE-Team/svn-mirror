@@ -74,7 +74,16 @@ static void vic_set_geometry(void);
 void vic_change_timing(machine_timing_t *machine_timing, int border_mode)
 {
     vic_timing_set(machine_timing, border_mode);
+    /* interlace only exists on NTSC, we need to clear it when switching to PAL */
+    if (vic.cycles_per_line != VIC20_NTSC_CYCLES_PER_LINE) {
+        vic.interlace_enabled = 0;
+        vic.interlace_field = 0;
+    }
     if (vic.initialized) {
+        if (!vic.interlace_enabled) {
+            vic.raster.canvas->videoconfig->interlaced = 0;
+            vic.raster.canvas->videoconfig->interlace_field = 0;
+        }
         vic_set_geometry();
         raster_mode_change();
     }
