@@ -203,6 +203,7 @@ static char *expand_shortname(vdrive_t *vdrive, char *shortname, int mode)
 
         host_dir = archdep_opendir(prefix, ARCHDEP_OPENDIR_ALL_FILES);
         if (host_dir == NULL) {
+            lib_free(longname);
             return NULL;
         }
 
