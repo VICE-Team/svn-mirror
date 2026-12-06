@@ -1417,7 +1417,8 @@ uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
 
                 $FF40-$FFFF RAM / Kernal / Function HI
             */
-            if ((addr >= 0xfd00) && (addr <= 0xfd3f)) {
+            /* pages $fd and $fe are I/O in every memory configuration */
+            if ((addr >= 0xfd00) && (addr <= 0xfeff)) {
                 return peek_bank_io(addr);
             }
             if ((addr >= 0xff00) && (addr <= 0xff3f)) {
@@ -1682,7 +1683,7 @@ static io_source_t pio1_with_mirrors_device = {
     pio1_store,            /* store function */
     NULL,                  /* NO poke function */
     pio1_read,             /* read function */
-    NULL,                  /* TODO: peek function */
+    pio1_peek,             /* peek function */
     NULL,                  /* nothing to dump */
     IO_CART_ID_NONE,       /* not a cartridge */
     IO_PRIO_NORMAL,        /* normal priority, device read needs to be checked for collisions */
@@ -1699,7 +1700,7 @@ static io_source_t pio1_only_device = {
     pio1_store,            /* store function */
     NULL,                  /* NO poke function */
     pio1_read,             /* read function */
-    NULL,                  /* TODO: peek function */
+    pio1_peek,             /* peek function */
     NULL,                  /* nothing to dump */
     IO_CART_ID_NONE,       /* not a cartridge */
     IO_PRIO_NORMAL,        /* normal priority, device read needs to be checked for collisions */
@@ -1733,7 +1734,7 @@ static io_source_t tcbm1_device = {
     plus4tcbm1_store,      /* store function */
     NULL,                  /* NO poke function */
     plus4tcbm1_read,       /* read function */
-    NULL,                  /* TODO: peek function */
+    plus4tcbm1_peek,       /* peek function */
     NULL,                  /* TODO: chip state information dump function */
     IO_CART_ID_NONE,       /* not a cartridge */
     IO_PRIO_NORMAL,        /* normal priority, device read needs to be checked for collisions */
@@ -1750,7 +1751,7 @@ static io_source_t tcbm2_device = {
     plus4tcbm2_store,      /* store function */
     NULL,                  /* NO poke function */
     plus4tcbm2_read,       /* read function */
-    NULL,                  /* TODO: peek function */
+    plus4tcbm2_peek,       /* peek function */
     NULL,                  /* TODO: chip state information dump function */
     IO_CART_ID_NONE,       /* not a cartridge */
     IO_PRIO_NORMAL,        /* normal priority, device read needs to be checked for collisions */
