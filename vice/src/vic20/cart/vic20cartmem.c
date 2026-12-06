@@ -665,6 +665,8 @@ static void cart_detach_all(void)
     finalexpansion_detach();
     rabbit_detach();
     megacart_detach();
+    mikroassembler_detach();
+    superexpander_detach();
     vic_um_detach();
     vic_fp_detach();
     writenow_detach();
@@ -695,6 +697,12 @@ void cartridge_detach(int type)
             break;
         case CARTRIDGE_VIC20_MEGACART:
             megacart_detach();
+            break;
+        case CARTRIDGE_VIC20_MIKRO_ASSEMBLER:
+            mikroassembler_detach();
+            break;
+        case CARTRIDGE_VIC20_SUPEREXPANDER:
+            superexpander_detach();
             break;
         case CARTRIDGE_VIC20_MINIMON:
             minimon_detach();
