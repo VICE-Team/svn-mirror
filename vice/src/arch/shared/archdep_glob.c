@@ -71,7 +71,9 @@ int archdep_glob(const char *pattern, int flags, void *errfunc, glob_t *pglob)
            *del = 0;
            fh[0] = util_concat(tmp, "/", fn, NULL);
        } else {
-           fh[0] = fn;
+           /* FindFileData is on the stack and archdep_globfree() frees
+              the entry, so copy the name */
+           fh[0] = lib_strdup(fn);
        }
        pglob->gl_pathc = 1;
        pglob->gl_offs = 1;
