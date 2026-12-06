@@ -422,9 +422,9 @@ static uint8_t get_pb(struct _i8255a_state *ctx, int8_t reg)
     cmdhd_context_t *hd = (cmdhd_context_t*)(ctx->p);
     uint8_t data = 0xff;
 
-    data = ((~cmdbus.bus << 2) & 0x80) | /* PATN */
+    data = ((~cmdbus.bus & 0x20) << 2) | /* PATN */
            (~cmdbus.bus & 0x40) |        /* PCLK */
-           ((~cmdbus.bus >> 7) & 0x01) | /* PREADY */
+           ((~cmdbus.bus & 0x80) >> 7) | /* PREADY */
            (hd->i8255a_i[1] & 0x3e);     /* Everything else */
 
     return data;
