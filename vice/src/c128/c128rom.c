@@ -289,6 +289,7 @@ int c128rom_kernal_setup(void)
         return 0;
     }
 
+    DBG(("c128rom_kernal_setup"));
     resources_get_int("MachineType", &machine_type);
 
     switch (machine_type) {
@@ -382,6 +383,9 @@ int c128rom_kernal_setup(void)
     }
     c128rom_basic_checksum();
     c128rom_kernal_checksum();
+
+    /* update trap related tables */
+    mem_initialize_trap_rom_c128();
 
     restore_trapflags();
 
@@ -711,6 +715,8 @@ int c128rom_kernal64_setup(void)
 
     /* copy loaded kernal to trap rom */
     memcpy(c64memrom_kernal64_trap_rom, c64memrom_kernal64_rom, C128_KERNAL64_ROM_SIZE);
+    /* update related tables */
+    mem_initialize_trap_rom();
 
     return 0;
 }

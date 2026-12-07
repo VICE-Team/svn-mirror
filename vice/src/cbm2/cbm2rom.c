@@ -123,6 +123,34 @@ int cbm2rom_load_chargen(const char *rom_name)
     return 0;
 }
 
+#define NUM_TRAP_DEVICES 10  /* FIXME: is there a better constant ? */
+static int trapfl[NUM_TRAP_DEVICES];
+static int trapdevices[NUM_TRAP_DEVICES + 1] = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, -1 };
+
+static void get_trapflags(void)
+{
+    int i;
+    for(i = 0; trapdevices[i] != -1; i++) {
+        resources_get_int_sprintf("TrapDevice%d", &trapfl[i], trapdevices[i]);
+    }
+}
+
+static void clear_trapflags(void)
+{
+    int i;
+    for(i = 0; trapdevices[i] != -1; i++) {
+        resources_set_int_sprintf("TrapDevice%d", 0, trapdevices[i]);
+    }
+}
+
+static void restore_trapflags(void)
+{
+    int i;
+    for(i = 0; trapdevices[i] != -1; i++) {
+        resources_set_int_sprintf("TrapDevice%d", trapfl[i], trapdevices[i]);
+    }
+}
+
 int cbm2rom_checksum(void)
 {
     int i;
@@ -144,6 +172,11 @@ int cbm2rom_load_kernal(const char *rom_name)
     if (!rom_loaded) {
         return 0;  /* init not far enough */
     }
+
+    /* disable traps before loading the ROM */
+    get_trapflags();
+    clear_trapflags();
+
     /* De-initialize kbd-buf, autostart and tape stuff here before
        reloading the ROM the traps are installed in.  */
     kbdbuf_init(0, 0, 0, 0);
@@ -154,9 +187,16 @@ int cbm2rom_load_kernal(const char *rom_name)
     if (!util_check_null_string(rom_name)) {
         if (sysfile_load(rom_name, machine_name, mem_rom + 0xe000, 0x2000, 0x2000) < 0) {
             log_error(cbm2rom_log, "Couldn't load ROM `%s'.", rom_name);
+            /* restore the traps */
+            restore_trapflags();
             return -1;
         }
+        /* copy loaded kernal to trap rom */
+        memcpy(mem_trap_rom + 0xe000, mem_rom + 0xe000, 0x2000);
     }
+
+    /* restore the traps */
+    restore_trapflags();
 
     return cbm2rom_checksum();
 }
@@ -173,6 +213,8 @@ int cbm2rom_load_basic(const char *rom_name)
                       rom_name);
             return -1;
         }
+        /* copy loaded BASIC to trap rom */
+        memcpy(mem_trap_rom + 0x8000, mem_rom + 0x8000, 0x4000);
     } else {
         log_warning(cbm2rom_log, "Disabling BASIC by unloading ROM!");
         memset(mem_rom + 0x8000, 0xff, 0x4000);

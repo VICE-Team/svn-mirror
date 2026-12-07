@@ -112,6 +112,13 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
     memmap_mark_read(addr);
     return (*_mem_read_tab_ptr_dummy[(addr) >> 8])((uint16_t)(addr));
 }
+
+/* used (just) for opcode fetches */
+static uint8_t memmap_mem_read_opcode(unsigned int addr)
+{
+    memmap_mark_read(addr);
+    return (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr));
+}
 #endif
 
 #include "../maincpu.c"

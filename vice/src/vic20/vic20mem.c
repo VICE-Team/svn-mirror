@@ -93,14 +93,18 @@ static int mem_read_limit_tab[0x101];
 
 /* These ones are used when watchpoints are turned on.  */
 static read_func_ptr_t _mem_read_tab_watch[0x101];
+static read_func_ptr_t _mem_read_tab_watch_opcode[0x101];
 static store_func_ptr_t _mem_write_tab_watch[0x101];
 
 static read_func_ptr_t _mem_read_tab_nowatch[0x101];
 static store_func_ptr_t _mem_write_tab_nowatch[0x101];
 static read_func_ptr_t _mem_peek_tab[0x101];
 
+static read_func_ptr_t _mem_read_tab_opcode[0x101]; /* opcode fetches (used for kernal traps) */
+
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used for kernal traps) */
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 #if USE_MMU_TRANSLATE
@@ -262,6 +266,8 @@ static uint8_t peek_unconnected_c_bus(uint16_t addr)
 /*-------------------------------------------------------------------*/
 /* Watchpoint functions */
 
+/* FIXME: why do the following functions use _nowatch functions? */
+
 static uint8_t zero_read_watch(uint16_t addr)
 {
     addr &= 0xff;
@@ -288,6 +294,19 @@ static void store_watch(uint16_t addr, uint8_t value)
     _mem_write_tab_nowatch[addr >> 8](addr, value);
 }
 
+static uint8_t zero_read_watch_opcode(uint16_t addr)
+{
+    addr &= 0xff;
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_watch_opcode[0](addr);
+}
+
+static uint8_t read_watch_opcode(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_watch_opcode[addr >> 8](addr);
+}
+
 /* ------------------------------------------------------------------------- */
 /* Generic memory access.  */
 
@@ -304,6 +323,25 @@ uint8_t mem_read(uint16_t addr)
 static uint8_t mem_peek(uint16_t addr)
 {
     return _mem_peek_tab[addr >> 8](addr);
+}
+
+/* ------------------------------------------------------------------------- */
+
+static read_func_ptr_t mem_read_tab_get(unsigned int index)
+{
+    return _mem_read_tab_nowatch[index];    /* FIXME */
+}
+
+#ifdef DEBUG_VIC20MEM
+static read_func_ptr_t mem_read_tab_opcode_get(unsigned int index)
+{
+    return _mem_read_tab_opcode[index];
+}
+#endif
+
+static void mem_read_tab_opcode_set(unsigned int index, read_func_ptr_t read_func)
+{
+    _mem_read_tab_opcode[index] = read_func;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -373,6 +411,50 @@ int vic20_mem_disable_ram_block(int num)
         }
     }
     return -1;
+}
+
+static void mem_initialize_trap_rom(void)
+{
+    int i;
+    DBG(("mem_initialize_trap_rom creating trap ROM opcode table"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < 0x100; i++) {
+        read_func_ptr_t readfunc = mem_read_tab_get(i);
+        if (readfunc == vic20memrom_kernal_read) {
+            mem_read_tab_opcode_set(i, vic20memrom_trap_read);
+        } else if (readfunc) {
+            mem_read_tab_opcode_set(i, readfunc);
+        } else {
+            DBG(("mem_initialize_trap_rom 0x%02x readfunc(1) is NULL", (unsigned)i));
+            mem_read_tab_opcode_set(i, NULL);
+        }
+    }
+
+    _mem_read_tab_ptr_opcode = _mem_read_tab_opcode;
+
+#ifdef DEBUG_VIC20MEM
+    DBG(("mem_initialize_trap_rom"));
+
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xe000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = vic20memrom_kernal_read(addr);
+        val4 = vic20memrom_trap_read(addr);
+        DBG(("mem_initialize_trap_rom addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
 }
 
 void mem_initialize_memory(void)
@@ -512,6 +594,7 @@ void mem_initialize_memory(void)
             vic20memrom_kernal_read, store_dummy_c_bus, vic20memrom_kernal_read,
             vic20memrom_kernal_trap_rom, 0x1fff);
 
+    /* wraparound */
     _mem_read_tab_nowatch[0x100] = _mem_read_tab_nowatch[0];
     _mem_write_tab_nowatch[0x100] = _mem_write_tab_nowatch[0];
     _mem_peek_tab[0x100] = _mem_peek_tab[0];
@@ -524,11 +607,15 @@ void mem_initialize_memory(void)
 
     /* setup watchpoint tables */
     _mem_read_tab_watch[0] = zero_read_watch;
+    _mem_read_tab_watch_opcode[0] = zero_read_watch_opcode;
     _mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i <= 0x100; i++) {
         _mem_read_tab_watch[i] = read_watch;
+        _mem_read_tab_watch_opcode[i] = read_watch_opcode;
         _mem_write_tab_watch[i] = store_watch;
     }
+
+    mem_initialize_trap_rom();
 
     mem_toggle_watchpoints(watchpoints_active, NULL);
 #if USE_MMU_TRANSLATE
@@ -550,6 +637,9 @@ void mem_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limit
 void mem_toggle_watchpoints(int flag, void *context)
 {
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = _mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = _mem_read_tab_watch;
         _mem_write_tab_ptr = _mem_write_tab_watch;
         if (flag > 1) {
@@ -566,9 +656,12 @@ void mem_toggle_watchpoints(int flag, void *context)
         _mem_write_tab_ptr = _mem_write_tab_nowatch;
         _mem_read_tab_ptr_dummy = _mem_read_tab_nowatch;
         _mem_write_tab_ptr_dummy = _mem_write_tab_nowatch;
+        _mem_read_tab_ptr_opcode = _mem_read_tab_opcode;
     }
+
     watchpoints_active = flag;
 }
+
 /* ------------------------------------------------------------------------- */
 
 /* Initialize RAM for power-up.  */

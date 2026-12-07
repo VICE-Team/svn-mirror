@@ -69,6 +69,7 @@ void scpu64_trap_store(uint16_t addr, uint8_t value);
 uint8_t chargen_read(uint16_t addr);
 uint8_t scpu64_kernalshadow_read(uint16_t addr);
 uint8_t ram1_read(uint16_t addr);
+uint8_t ram1_trap_read(uint16_t addr);
 uint8_t scpu64rom_scpu64_read(uint16_t addr);
 
 void scpu64io_colorram_store(uint16_t addr, uint8_t value);
@@ -124,6 +125,9 @@ extern uint8_t *mem_simm_ram;
 
 void mem_set_write_hook(int config, int page, store_func_t *f);
 void mem_read_tab_set(unsigned int base, unsigned int index, read_func_ptr_t read_func);
+void mem_read_tab_opcode_set(unsigned int base, unsigned int index, read_func_ptr_t read_func);
+read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index);
+read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index);
 #if USE_MMU_TRANSLATE
 void mem_read_base_set(unsigned int base, unsigned int index, uint8_t *mem_ptr);
 void mem_read_addr_set(unsigned int base, unsigned int index, uintptr_t addr);
@@ -143,5 +147,8 @@ void scpu64_mem_init(void);
 
 void scpu64_hardware_reset(void);
 void scpu64_mem_shutdown(void);
+
+void mem_initialize_trap_rom(void);
+extern unsigned int scpu64rom_kernal64_offset;
 
 #endif

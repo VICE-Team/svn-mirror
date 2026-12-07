@@ -47,6 +47,7 @@
 #include "cartio.h"
 #include "cartridge.h"
 #include "cia.h"
+#include "log.h"
 #include "machine.h"
 #include "maincpu.h"
 #include "mem.h"
@@ -58,6 +59,14 @@
 #include "vicii-mem.h"
 #include "vicii-phi1.h"
 #include "vicii.h"
+
+/* #define DEBUG_MEM */
+
+#ifdef DEBUG_MEM
+#define LOG(x)  log_printf  x
+#else
+#define LOG(x)
+#endif
 
 /* Machine class (moved from c64.c to distinguish between x64 and x64sc) */
 int machine_class = VICE_MACHINE_VSID;
@@ -88,6 +97,7 @@ uint8_t *mem_chargen_rom_ptr;
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used by traps) */
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 #if USE_MMU_TRANSLATE
 static uint8_t **_mem_read_base_tab_ptr;
@@ -97,13 +107,15 @@ static uint32_t *mem_read_limit_tab_ptr;
 /* Memory read and write tables.  */
 static store_func_ptr_t mem_write_tab[NUM_VBANKS][NUM_CONFIGS][0x101];
 static read_func_ptr_t mem_read_tab[NUM_CONFIGS][0x101];
+static read_func_ptr_t mem_read_tab_opcode[NUM_CONFIGS][0x101]; /* opcode fetches (used by traps) */
 #if USE_MMU_TRANSLATE
 static uint8_t *mem_read_base_tab[NUM_CONFIGS][0x101];
 static uint32_t mem_read_limit_tab[NUM_CONFIGS][0x101];
 #endif
-
+/* Memory read and write tables. (watchpoint handling) */
 static store_func_ptr_t mem_write_tab_watch[0x101];
 static read_func_ptr_t mem_read_tab_watch[0x101];
+static read_func_ptr_t mem_read_tab_watch_opcode[0x101];
 
 /* Current video bank (0, 1, 2 or 3).  */
 static int vbank;
@@ -149,10 +161,29 @@ static void store_watch(uint16_t addr, uint8_t value)
     mem_write_tab[vbank][mem_config][addr >> 8](addr, value);
 }
 
+/* mem_read_tab_watch_opcode[0] */
+static uint8_t zero_read_watch_opcode(uint16_t addr)
+{
+    addr &= 0xff;
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return mem_read_tab_opcode[mem_config][0](addr);
+}
+
+/* mem_read_tab_watch_opcode[n] */
+static uint8_t read_watch_opcode(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return mem_read_tab_opcode[mem_config][addr >> 8](addr);
+}
+
 /* called by mem_pla_config_changed(), mem_toggle_watchpoints() */
 static void mem_update_tab_ptrs(int flag)
 {
+    LOG(("mem_update_tab_ptrs watchpoints:%d", flag));
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = mem_read_tab_watch;
         _mem_write_tab_ptr = mem_write_tab_watch;
         if (flag > 1) {
@@ -169,11 +200,13 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_tab_ptr = mem_write_tab[vbank][mem_config];
         _mem_read_tab_ptr_dummy = mem_read_tab[mem_config];
         _mem_write_tab_ptr_dummy = mem_write_tab[vbank][mem_config];
+        _mem_read_tab_ptr_opcode = mem_read_tab_opcode[mem_config];
     }
 }
 
 void mem_toggle_watchpoints(int flag, void *context)
 {
+    LOG(("mem_toggle_watchpoints watchpoints:%d", flag));
     mem_update_tab_ptrs(flag);
     watchpoints_active = flag;
 }
@@ -204,6 +237,8 @@ void c64_mem_init(void)
 void mem_pla_config_changed(void)
 {
     mem_config = (((~pport.dir | pport.data) & 0x7) | (export.exrom << 3) | (export.game << 4));
+
+    LOG(("mem_pla_config_changed mem_config:0x%02x", (unsigned)mem_config));
 
     c64pla_config_changed(tape_sense, 0, 0, 1, 0x17);
 
@@ -442,7 +477,24 @@ void mem_set_write_hook(int config, int page, store_func_t *f)
 
 void mem_read_tab_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
 {
+    LOG(("mem_read_tab_set %02x %02x %p", base, index, (void*)read_func));
     mem_read_tab[base][index] = read_func;
+}
+
+read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab_opcode[base][index];
+}
+
+read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab[base][index];
+}
+
+void mem_read_tab_opcode_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
+{
+    LOG(("mem_read_tab_opcode_set %02x %02x %p", base, index, (void*)read_func));
+    mem_read_tab_opcode[base][index] = read_func;
 }
 
 #if USE_MMU_TRANSLATE
@@ -468,7 +520,7 @@ void mem_read_limit_set(unsigned int base, unsigned int index, uint32_t limit)
 void mem_initialize_memory(void)
 {
     int i, j, k;
-
+    LOG(("mem_initialize_memory (vsid)"));
     mem_chargen_rom_ptr = mem_chargen_rom;
     mem_color_ram_cpu = mem_color_ram;
     mem_color_ram_vicii = mem_color_ram;
@@ -477,9 +529,11 @@ void mem_initialize_memory(void)
 #endif
     /* setup watchpoint tables */
     mem_read_tab_watch[0] = zero_read_watch;
+    mem_read_tab_watch_opcode[0] = zero_read_watch_opcode;
     mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i <= 0x100; i++) {
         mem_read_tab_watch[i] = read_watch;
+        mem_read_tab_watch_opcode[i] = read_watch_opcode;
         mem_write_tab_watch[i] = store_watch;
     }
 
@@ -568,8 +622,10 @@ void mem_initialize_memory(void)
 #endif
     }
 
-    c64meminit(0);
+    LOG(("mem_initialize_memory vsid calling into c64meminit()"));
+    c64meminit(0); /* handles ROMs and I/O */
 
+    LOG(("mem_initialize_memory all done, set up wrap around"));
     for (i = 0; i < NUM_CONFIGS; i++) {
         mem_read_tab[i][0x100] = mem_read_tab[i][0];
         for (j = 0; j < NUM_VBANKS; j++) {
@@ -578,6 +634,7 @@ void mem_initialize_memory(void)
 #if USE_MMU_TRANSLATE
         mem_read_base_tab[i][0x100] = mem_read_base_tab[i][0];
 #endif
+        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0];
     }
 
     _mem_read_tab_ptr = mem_read_tab[7];
@@ -586,6 +643,7 @@ void mem_initialize_memory(void)
     _mem_read_base_tab_ptr = mem_read_base_tab[7];
     mem_read_limit_tab_ptr = mem_read_limit_tab[7];
 #endif
+    _mem_read_tab_ptr_opcode = mem_read_tab_opcode[7];
 
     vicii_set_chargen_addr_options(0x7000, 0x1000);
 

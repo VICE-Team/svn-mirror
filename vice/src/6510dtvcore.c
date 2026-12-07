@@ -1165,7 +1165,7 @@ FIXME: perhaps we really have to add some randomness to (some) bits
         DO_IRQBRK();        \
     } while (0)
 
-/* The JAM (0x02) opcode is also used to patch the ROM.  The function trap_handler()
+/* The JAM (0x02) opcode is also used to patch the ROM.  The function traps_handler()
    returns nonzero if this is not a patch, but a `real' JAM instruction. */
 
 #define JAM_02()                                                                      \

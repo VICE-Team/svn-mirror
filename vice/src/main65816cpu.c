@@ -97,6 +97,11 @@ log_t maincpu_log = LOG_DEFAULT;
     (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)(addr))
 #endif
 
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr))
+#endif
+
 /* Those may be overridden by the machine stuff.  Probably we want them in
    the .def files, but if most of the machines do not use, we might keep it
    here and only override it where needed.  */

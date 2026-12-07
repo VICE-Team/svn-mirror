@@ -30,7 +30,12 @@
 int scpu64rom_load_scpu64(const char *rom_name);
 int scpu64rom_load_chargen(const char *rom_name);
 
+#define SCPU_ROM_UNKNOWN    0xff
+#define SCPU_ROM_VICE       0x42
+#define SCPU_ROM_V1         0x01
+
 extern uint8_t scpu64rom_scpu64_rom[];
+extern unsigned int scpu64rom_version;
 
 /* filenames used for the chargen ROMs */
 #define C64_CHARGEN_NAME        "chargen-901225-01.bin"

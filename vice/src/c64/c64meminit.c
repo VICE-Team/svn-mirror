@@ -37,10 +37,19 @@
 #include "c64memrom.h"
 #include "c64model.h"
 #include "cartio.h"
+#include "log.h"
 #include "machine.h"
 #include "resources.h"
 #include "sid.h"
 #include "vicii-mem.h"
+
+/* #define DEBUG_C64MEMINIT */
+
+#ifdef DEBUG_C64MEMINIT
+#define LOG(x)  log_printf  x
+#else
+#define LOG(x)
+#endif
 
 /*
 
@@ -92,6 +101,9 @@
 
 */
 
+/* Number of possible memory configurations.  */
+#define NUM_CONFIGS     32
+
 /* IO is enabled at memory configs 5, 6, 7 and Ultimax.  */
 const unsigned int c64meminit_io_config[32] = {
     0, 0, 0, 0, 0, 1, 1, 1,
@@ -126,16 +138,67 @@ const unsigned int c64meminit_romh_mapping[32] = {
     0x00, 0x00, 0xa0, 0xa0, 0x00, 0x00, 0xa0, 0xa0
 };
 
+void mem_initialize_trap_rom(void)
+{
+    int i, j;
+    LOG(("mem_initialize_trap_rom creating trap ROM opcode table"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < NUM_CONFIGS; i++) {
+        for (j = 0; j < 0x100; j++) {
+            read_func_ptr_t readfunc = mem_read_tab_get(i, j);
+            if (readfunc == c64memrom_kernal64_read) {
+                mem_read_tab_opcode_set(i, j, c64memrom_trap_read);
+                /*printf("T");*/
+            } else if (readfunc) {
+                /*printf(".");*/
+                mem_read_tab_opcode_set(i, j, readfunc);
+            } else {
+                /*printf("0");*/
+                LOG(("mem_initialize_trap_rom %d:%02x readfunc(1) is NULL", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, NULL);
+            }
+        }
+        /*printf("\n");*/
+    }
+    /*_mem_read_tab_ptr_opcode = mem_read_tab_opcode[1];*/
+    /*_mem_read_tab_ptr_opcode = _mem_read_tab_opcode[mem_config];*/
+#ifdef DEBUG_C64MEMINIT
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xe000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(0, addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(0x07, addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = c64memrom_kernal64_read(addr);
+        val4 = c64memrom_trap_read(addr);
+        LOG(("mem_initialize_trap_rom addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 void c64meminit(unsigned int base)
 {
     unsigned int i, j;
     int board = BOARD_C64;
 
+    LOG(("c64meminit base:%d", (int)base));
+
     if (machine_class != VICE_MACHINE_C128) {
         resources_get_int("BoardType", &board);
+        LOG(("c64meminit got board:%d", board));
     }
 
     if (board != BOARD_MAX) {
+        LOG(("c64meminit NOT a MAX Machine"));
         /* Setup BASIC ROM at $A000-$BFFF (memory configs 3, 7, 11, 15).  */
         for (i = 0xa0; i <= 0xbf; i++) {
             /*uintptr_t addr = 0 - 0xa000;*/
@@ -403,4 +466,6 @@ void c64meminit(unsigned int base)
             mem_set_write_hook(base + j, i, romh_store);
         }
     }
+
+    mem_initialize_trap_rom();
 }

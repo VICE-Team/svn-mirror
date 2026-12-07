@@ -121,6 +121,14 @@
 #include "mouse.h"
 #endif
 
+/* #define DEBUG_PLUS4 */
+
+#ifdef DEBUG_PLUS4
+#define DBG(x) log_printf x
+#else
+#define DBG(x)
+#endif
+
 /** \brief  Delay in seconds before pasting -keybuf argument into the buffer
  */
 #define KBDBUF_ALARM_DELAY   1
@@ -786,7 +794,7 @@ void machine_setup_context(void)
 int machine_specific_init(void)
 {
     plus4_log = log_open("Plus4");
-
+    DBG(("machine_specific_init"));
     if (mem_load() < 0) {
         return -1;
     }
@@ -804,11 +812,13 @@ int machine_specific_init(void)
 #endif
 
     /* Initialize serial traps.  */
+    DBG(("machine_specific_init before serial_init"));
     if (serial_init(plus4_serial_traps) < 0) {
         return -1;
     }
 
     serial_trap_init(0xa8);
+    DBG(("machine_specific_init after serial_trap_init"));
     serial_iec_bus_init();
 
     rs232drv_init();

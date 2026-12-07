@@ -103,6 +103,7 @@
 #include "scpu64-snapshot.h"
 #include "scpu64.h"
 #include "scpu64cpu.h"
+#include "scpu64rom.h"
 #include "scpu64ui.h"
 #include "screenshot.h"
 #include "script64_dongle.h"
@@ -147,6 +148,14 @@
 #include "mouse.h"
 #endif
 
+/* #define DEBUG_SCPU */
+
+#ifdef DEBUG_SCPU
+#define DBG(x)  log_printf x
+#else
+#define DBG(x)
+#endif
+
 /** \brief  Delay in seconds before pasting -keybuf argument into the buffer
  */
 #define KBDBUF_ALARM_DELAY   1
@@ -188,11 +197,91 @@ kbdtype_info_t *machine_get_keyboard_info_list(void)
 
 /* ------------------------------------------------------------------------- */
 
-static const trap_t scpu64_serial_traps[] = {
+static const trap_t scpu64_serial_traps_vice[] = {
+    /* these work with the VICE replacement ROM */
+/*
+   ED20: 68        PLA
+   ED21: 85 95     STA $95       ; Buffered Character for Serial Bus
+   ED23: 78        SEI
+   ED24: 20 97 EE  JSR $EE97     ; Serial Output 1
+*/
     { "SerialListen", 0xED24, 0xEDAB, { 0x20, 0x97, 0xEE }, serial_trap_attention, scpu64_trap_read, scpu64_trap_store },
+/*
+   ED27: C9 3F       CMP #$3F
+   ED29: D0 03       BNE $ED2E
+   ED2B: 20 85 EE    JSR $EE85     ; Serial Clock On
+   ed2e  AD 00 DD    LDA $DD00
+   ed31  09 08       ORA #$08
+   ed33  8D 00 DD    STA $DD00
+   ed36  78          SEI
+   ed37  20 8E EE    JSR $EE8E
+*/
     { "SerialSaListen", 0xED37, 0xEDAB, { 0x20, 0x8E, 0xEE }, serial_trap_attention, scpu64_trap_read, scpu64_trap_store },
+/*
+   ed3a  20 A4 F3    JSR $F3A4
+   ed3d  20 B3 EE    JSR $EEB3
+   ed40  78          SEI
+   ed41  20 97 EE    JSR $EE97
+*/
     { "SerialSendByte", 0xED41, 0xEDAB, { 0x20, 0x97, 0xEE }, serial_trap_send, scpu64_trap_read, scpu64_trap_store },
+/*
+   EE13: 78        SEI
+   EE14: A9 00     LDA #$00
+   EE16: 85 A5     STA $A5       ; Tape Synchronising count down
+   EE18: 20 85 EE  JSR $EE85     ; Serial Clock On
+   EE1B: 20 A9 EE  JSR $EEA9     ; Get Serial Data And Clock In
+   EE1E: 10 FB     BPL $EE1B
+*/
     { "SerialReceiveByte", 0xEE14, 0xEDAB, { 0xA9, 0x00, 0x85 }, serial_trap_receive, scpu64_trap_read, scpu64_trap_store },
+    { "SerialReady", 0xEEA9, 0xEDAB, { 0xAD, 0x00, 0xDD }, serial_trap_ready, scpu64_trap_read, scpu64_trap_store },
+    { NULL, 0, 0, { 0, 0, 0 }, NULL, NULL, NULL }
+};
+
+/* for the original SCPU ROM */
+/* FIXME: is this really v1 or whatever? */
+/* FIXME: this does NOT appear to work yet */
+static const trap_t scpu64_serial_traps_v1[] = {
+/*
+    ed20  68          PLA
+    ed21  85 95       STA $95
+    ed23  78          SEI
+    ed24  8D 7E D0    STA $D07E
+*/
+    { "SerialListen", 0xED23, 0xEDAB, { 0x78, 0x8d, 0x7e }, serial_trap_attention, scpu64_trap_read, scpu64_trap_store },
+/*
+    ed27  78          SEI
+    ed28  8D 7E D0    STA $D07E
+    ed2b  20 85 EE    JSR $EE85
+    ed2e  AD 00 DD    LDA $DD00
+    ed31  09 08       ORA #$08
+    ed33  8D 00 DD    STA $DD00
+    ed36  78          SEI
+    ed37  20 8E EE    JSR $EE8E
+*/
+    { "SerialSaListen", 0xED37, 0xEDAB, { 0x20, 0x8E, 0xEE }, serial_trap_attention, scpu64_trap_read, scpu64_trap_store },
+/*
+    ed3a  20 97 EE    JSR $EE97
+    ed3d  20 B3 EE    JSR $EEB3
+    ed40  78          SEI
+    ed41  20 97 EE    JSR $EE97
+*/
+    { "SerialSendByte", 0xED41, 0xEDAB, { 0x20, 0x97, 0xEE }, serial_trap_send, scpu64_trap_read, scpu64_trap_store },
+/*
+    ed44  20 A9 EE    JSR $EEA9
+    ed47  B0 64       BCS $EDAD
+    ed49  20 85 EE    JSR $EE85
+    ed4c  24 A3       BIT $A3
+    ed4e  10 0A       BPL $ED5A
+*/
+
+/*
+    ee14  8D 7E D0    STA $D07E
+    ee17  EA          NOP
+    ee18  20 85 EE    JSR $EE85
+    ee1b  20 A9 EE    JSR $EEA9
+    ee1e  10 FB       BPL $EE1B
+*/
+    { "SerialReceiveByte", 0xEE14, 0xEDAB, { 0x8d, 0x7e, 0xd0 }, serial_trap_receive, scpu64_trap_read, scpu64_trap_store },
     { "SerialReady", 0xEEA9, 0xEDAB, { 0xAD, 0x00, 0xDD }, serial_trap_ready, scpu64_trap_read, scpu64_trap_store },
     { NULL, 0, 0, { 0, 0, 0 }, NULL, NULL, NULL }
 };
@@ -799,6 +888,7 @@ void machine_setup_context(void)
 /* C64-specific initialization.  */
 int machine_specific_init(void)
 {
+    int usetraps = 0;
     scpu64_log = log_open("SCPU64");
 
     if (mem_load() < 0) {
@@ -813,11 +903,25 @@ int machine_specific_init(void)
     gfxoutput_init();
 
     /* Initialize serial traps.  */
-    if (serial_init(scpu64_serial_traps) < 0) {
-        return -1;
+    if (scpu64rom_version == SCPU_ROM_VICE) {
+        DBG(("Initialize serial traps (VICE) detected:%02x", scpu64rom_version));
+        if (serial_init(scpu64_serial_traps_vice) < 0) {
+            return -1;
+        }
+        usetraps = 1;
+    } else if (scpu64rom_version == SCPU_ROM_V1) {
+        DBG(("Initialize serial traps (V1) detected:%02x", scpu64rom_version));
+        if (serial_init(scpu64_serial_traps_v1) < 0) {
+            return -1;
+        }
+        usetraps = 1;
+    } else {
+        log_warning(LOG_DEFAULT, "SCPU ROM unknown, traps will not work.");
     }
 
-    serial_trap_init(0xa4);
+    if (usetraps) {
+        serial_trap_init(0xa4);
+    }
     serial_iec_bus_init();
 
     /* Initialize RS232 handler.  */

@@ -74,11 +74,11 @@
 #include "z80mem.h"
 #include "video.h"
 
-/* #define DEBUG_C128MEM */
+/* #define DEBUG_MEM */
 /* #define DEBUG_MMU */
 /* #define DEBUG_KEYS */
 
-#ifdef DEBUG_C128MEM
+#ifdef DEBUG_MEM
 #define DBG(x) log_printf  x
 #else
 #define DBG(x)
@@ -131,6 +131,7 @@ uint8_t *mem_page_zero, *mem_page_one;
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used by traps) */
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 #if USE_MMU_TRANSLATE
 static uint8_t **_mem_read_base_tab_ptr;
@@ -144,13 +145,15 @@ static uint32_t *mem_read_limit_tab_ptr;
 /* Memory read and write tables.  */
 static store_func_ptr_t mem_write_tab[NUM_VBANKS][NUM_CONFIGS][0x101];
 static read_func_ptr_t mem_read_tab[NUM_CONFIGS][0x101];
+static read_func_ptr_t mem_read_tab_opcode[NUM_CONFIGS][0x101]; /* opcode fetches (used by traps) */
 #if USE_MMU_TRANSLATE
 static uint8_t *mem_read_base_tab[NUM_CONFIGS][0x101];
 static uint32_t mem_read_limit_tab[NUM_CONFIGS][0x101];
 #endif
-
+/* Memory read and write tables. (watchpoint handling) */
 static store_func_ptr_t mem_write_tab_watch[0x101];
 static read_func_ptr_t mem_read_tab_watch[0x101];
+static read_func_ptr_t mem_read_tab_watch_opcode[0x101];
 
 /* Current video bank (0, 1, 2 or 3 in the first bank,
    4, 5, 6 or 7 in the second bank).  */
@@ -195,10 +198,19 @@ static void watch_store(uint16_t addr, uint8_t value)
     mem_write_tab[vbank][mem_config][addr >> 8](addr, value);
 }
 
+static uint8_t watch_opcode_read(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return mem_read_tab_opcode[mem_config][addr >> 8](addr);
+}
+
 /* called by mem_update_config(), mem_toggle_watchpoints() */
 static void mem_update_tab_ptrs(int flag)
 {
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = mem_read_tab_watch;
         _mem_write_tab_ptr = mem_write_tab_watch;
         if (flag > 1) {
@@ -215,6 +227,7 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_tab_ptr = mem_write_tab[vbank][mem_config];
         _mem_read_tab_ptr_dummy = mem_read_tab[mem_config];
         _mem_write_tab_ptr_dummy = mem_write_tab[vbank][mem_config];
+        _mem_read_tab_ptr_opcode = mem_read_tab_opcode[mem_config];
     }
 }
 
@@ -1547,6 +1560,21 @@ void mem_read_tab_set(unsigned int base, unsigned int index, read_func_ptr_t rea
     mem_read_tab[base][index] = read_func;
 }
 
+read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab[base][index];
+}
+
+read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab_opcode[base][index];
+}
+
+void mem_read_tab_opcode_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
+{
+    mem_read_tab_opcode[base][index] = read_func;
+}
+
 #if USE_MMU_TRANSLATE
 /* set c128 base */
 void mem_read_base_set(unsigned int base, unsigned int index, uint8_t *mem_ptr)
@@ -1589,10 +1617,74 @@ static void c64mode_ffxx_store(uint16_t addr, uint8_t value)
 static char c64mem_read_base_tab[32][0x101];
 #endif
 
+void mem_initialize_trap_rom_c128(void)
+{
+    int i, j;
+    DBG(("mem_initialize_trap_rom_c128"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = NUM_CONFIGS64; i < NUM_CONFIGS128; i++) {
+        for (j = 0; j < 0x100; j++) {
+            read_func_ptr_t readfunc = mem_read_tab_get(i, j);
+            if (readfunc == c128memrom_kernal_read) {
+                DBG(("trap read c128 kernal config:%d addr:0x%02x00", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, c128memrom_trap_read);
+                /*printf("T");*/
+            } else if (readfunc == hi_read) {
+                DBG(("trap read c128 hi_read config:%d addr:0x%02x00", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, c128memrom_trap_read);
+                /*printf("T");*/
+#if 0
+            } else if ((readfunc == c64memrom_kernal64_read) || (readfunc == c64memrom_trap_read)) {
+                DBG(("trap read other config:%d addr:0x%02x00", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, c128memrom_trap_read);
+                /*printf("T");*/
+#endif
+            } else if (readfunc) {
+                mem_read_tab_opcode_set(i, j, readfunc);
+                /*if (readfunc) {
+                    printf(".");
+                } else {
+                    printf("0");
+                }*/
+            } else {
+                DBG(("mem_initialize_trap_rom_c128 %d:%02x readfunc(1) is NULL", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, NULL);
+            }
+        }
+        /*printf("\n");*/
+    }
+    _mem_read_tab_ptr_opcode = mem_read_tab_opcode[NUM_CONFIGS64];
+#ifdef DEBUG_MEM
+    DBG(("mem_initialize_trap_rom_c128"));
+
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xe000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(NUM_CONFIGS64 + 7, addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom_c128 %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(NUM_CONFIGS64 + 7, addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom_c128 %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = c128memrom_kernal_read(addr);
+        val4 = c128memrom_trap_read(addr);
+        DBG(("mem_initialize_trap_rom_c128 addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 void mem_initialize_memory(void)
 {
     int i, j, k;
     int base;
+
+    DBG(("mem_initialize_memory (c128)"));
 
     mem_chargen_rom_ptr = mem_chargen_rom;
     mem_color_ram_cpu = mem_color_ram;
@@ -1606,6 +1698,7 @@ void mem_initialize_memory(void)
 #endif
     for (i = 0; i <= 0x100; i++) {
         mem_read_tab_watch[i] = watch_read;
+        mem_read_tab_watch_opcode[i] = watch_opcode_read;
         mem_write_tab_watch[i] = watch_store;
     }
 
@@ -1750,7 +1843,7 @@ void mem_initialize_memory(void)
 #endif
     }
 
-    c64meminit(base);
+    c64meminit(base); /* handles ROMs and I/O */
 #if USE_MMU_TRANSLATE
     mem_limit_init();
 #endif
@@ -1793,8 +1886,12 @@ void mem_initialize_memory(void)
         }
     }
 
+    mem_initialize_trap_rom_c128();
+
+    /* wrap around */
     for (i = base; i < base + 32; i++) {
         mem_read_tab[i][0x100] = mem_read_tab[i][0];
+        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0]; /* FIXME */
         for (j = 0; j < NUM_VBANKS; j++) {
             mem_write_tab[j][i][0x100] = mem_write_tab[j][i][0];
         }
@@ -1812,7 +1909,6 @@ void mem_initialize_memory(void)
         }
     }
 #endif
-
     vicii_set_chargen_addr_options(0xffff, 0xffff);
 
     mmu_reset();

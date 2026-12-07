@@ -124,7 +124,7 @@ CLOCK maincpu_clk_limit = 0L;
                 CLK_INC();                                      \
             }                                                   \
         } else {                                                \
-            o = LOAD(reg_pc);                                   \
+            o = LOAD_OPCODE(reg_pc);                            \
             CLK_INC();                                          \
             o |= LOAD(reg_pc + 1) << 8;                         \
             CLK_INC();                                          \
@@ -135,7 +135,7 @@ CLOCK maincpu_clk_limit = 0L;
         }                                                       \
     } while (0)
 
-#else /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
+#else /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS && USE_MMU_TRANSLATE */
 #define FETCH_OPCODE(o) \
     do { \
         if (((int)reg_pc) < bank_limit) {                         \
@@ -149,7 +149,7 @@ CLOCK maincpu_clk_limit = 0L;
                 CLK_INC();                                        \
             }                                                     \
         } else {                                                  \
-            (o).ins = LOAD(reg_pc);                               \
+            (o).ins = LOAD_OPCODE(reg_pc);                        \
             CLK_INC();                                            \
             (o).op.op16 = LOAD(reg_pc + 1);                       \
             CLK_INC();                                            \
@@ -161,11 +161,11 @@ CLOCK maincpu_clk_limit = 0L;
     } while (0)
 
 #endif /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
-#else
+#else /* !USE_MMU_TRANSLATE */
 #if !defined WORDS_BIGENDIAN && defined ALLOW_UNALIGNED_ACCESS
 #define FETCH_OPCODE(o) \
     do { \
-            o = LOAD(reg_pc);                                   \
+            o = LOAD_OPCODE(reg_pc);                            \
             CLK_INC();                                          \
             o |= LOAD(reg_pc + 1) << 8;                         \
             CLK_INC();                                          \
@@ -178,7 +178,7 @@ CLOCK maincpu_clk_limit = 0L;
 #else /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
 #define FETCH_OPCODE(o) \
     do { \
-            (o).ins = LOAD(reg_pc);                               \
+            (o).ins = LOAD_OPCODE(reg_pc);                        \
             CLK_INC();                                            \
             (o).op.op16 = LOAD(reg_pc + 1);                       \
             CLK_INC();                                            \

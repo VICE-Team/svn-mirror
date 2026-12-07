@@ -63,6 +63,14 @@
 #include "vsync.h"
 #include "crtc.h"
 
+/* #define DEBUG_PETMEM */
+
+#ifdef DEBUG_PETMEM
+#define LOG(x)  log_printf  x
+#else
+#define LOG(x)
+#endif
+
 static uint8_t mem_read_patchbuf(uint16_t addr);
 static void mem_initialize_memory_6809_flat(void);
 static void mem_initialize_memory_6809_banked(void);
@@ -95,7 +103,8 @@ petres_t petres;
 #define RAM_ARRAY 0x20000 /* this includes 8x96 expansion RAM */
 
 uint8_t mem_ram[RAM_ARRAY]; /* 128K to make things easier. Real size is 4-128K. */
-uint8_t mem_rom[PET_ROM_SIZE];
+uint8_t mem_rom[PET_ROM_SIZE]; /* all ROM 0x8000... */
+uint8_t mem_trap_rom[PET_ROM_SIZE]; /* all ROM 0x8000... */
 uint8_t mem_chargen_rom[PET_CHARGEN_ROM_SIZE];
 uint8_t mem_6809rom[PET_6809_ROMSIZE];
 
@@ -105,8 +114,10 @@ static int ram_size = RAM_ARRAY;       /* FIXME? */
 
 /* Memory read and write tables. */
 static read_func_ptr_t _mem_read_tab[0x101];
+static read_func_ptr_t _mem_read_tab_opcode[0x101];
 static store_func_ptr_t _mem_write_tab[0x101];
 static read_func_ptr_t _mem_read_tab_watch[0x101];
+static read_func_ptr_t _mem_read_tab_watch_opcode[0x101];
 static store_func_ptr_t _mem_write_tab_watch[0x101];
 #if USE_MMU_TRANSLATE
 static uint8_t *_mem_read_base_tab[0x101];
@@ -115,6 +126,7 @@ static int mem_read_limit_tab[0x101];
 
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used by traps) */
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 #if USE_MMU_TRANSLATE
@@ -286,6 +298,10 @@ static void store_vmirror_2001(uint16_t addr, uint8_t value)
 #endif
 }
 
+
+/* FIXME: in the PET emulator all ROMs go into one merged array, so this
+   function replaces what XXXmemrom_kernal_read etc is used for in the other
+   emulators */
 uint8_t rom_read(uint16_t addr)
 {
     last_access = mem_rom[addr & 0x7fff];
@@ -296,6 +312,19 @@ void rom_store(uint16_t addr, uint8_t value)
 {
     mem_rom[addr & 0x7fff] = value;
     last_access = value;
+}
+
+static uint8_t petmemrom_trap_read(uint16_t addr)
+{
+    switch (addr & 0xf000) {
+            /* kernal */
+        case 0xf000:
+            last_access = mem_rom[addr & 0x7fff];
+            return mem_trap_rom[addr & 0x7fff];
+    }
+
+    last_access = mem_rom[addr & 0x7fff];
+    return last_access;
 }
 
 #define ROM6809_BASE    0xA000
@@ -453,6 +482,19 @@ static void store6809_watch(uint16_t addr, uint8_t value)
 {
     monitor_watch_push_store_addr(addr, e_comp_space);
     _mem6809_write_tab[addr >> 8](addr, value);
+}
+
+static uint8_t zero_read_watch_opcode(uint16_t addr)
+{
+    addr &= 0xff;
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_opcode[0](addr);
+}
+
+static uint8_t read_watch_opcode(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    return _mem_read_tab_opcode[addr >> 8](addr);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -803,6 +845,30 @@ void mem_store(uint16_t addr, uint8_t value)
 uint8_t mem_read(uint16_t addr)
 {
     return _mem_read_tab_ptr[addr >> 8](addr);
+}
+
+#if 0
+static void mem_read_tab_set(unsigned int index, read_func_ptr_t read_func)
+{
+    _mem_read_tab[index] = read_func;
+}
+#endif
+
+static read_func_ptr_t mem_read_tab_get(unsigned int index)
+{
+    return _mem_read_tab[index];
+}
+
+#ifdef DEBUG_PETMEM
+static read_func_ptr_t mem_read_tab_opcode_get(unsigned int index)
+{
+    return _mem_read_tab_opcode[index];
+}
+#endif
+
+static void mem_read_tab_opcode_set(unsigned int index, read_func_ptr_t read_func)
+{
+    _mem_read_tab_opcode[index] = read_func;
 }
 
 /* Generic 6809 memory access.  */
@@ -1324,6 +1390,9 @@ void get_mem_access_tables(read_func_ptr_t **read, store_func_ptr_t **write)
 static void mem_update_tab_ptrs(int flag)
 {
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = _mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = _mem_read_tab_watch;
         _mem_write_tab_ptr = _mem_write_tab_watch;
         if (flag > 1) {
@@ -1340,6 +1409,7 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_tab_ptr = _mem_write_tab;
         _mem_read_tab_ptr_dummy = _mem_read_tab;
         _mem_write_tab_ptr_dummy = _mem_write_tab;
+        _mem_read_tab_ptr_opcode = _mem_read_tab_opcode;
     }
 }
 
@@ -1747,6 +1817,48 @@ int superpet_sync(void)
     return 0;
 }
 
+static void mem_initialize_trap_rom(void)
+{
+    int i;
+    LOG(("mem_initialize_trap_rom creating trap ROM opcode table"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < 0x100; i++) {
+        read_func_ptr_t readfunc = mem_read_tab_get(i);
+        if (readfunc == rom_read) {
+            mem_read_tab_opcode_set(i, petmemrom_trap_read);
+        } else if (readfunc) {
+            mem_read_tab_opcode_set(i, readfunc);
+        } else {
+            /*LOG(("mem_initialize_trap_rom %02x:%02x readfunc(1) is NULL", i, j));*/
+            mem_read_tab_opcode_set(i, NULL);
+        }
+    }
+    /*_mem_read_tab_ptr_opcode = mem_read_tab_opcode[1];*/
+    /*_mem_read_tab_ptr_opcode = _mem_read_tab_opcode[mem_config];*/
+
+#ifdef DEBUG_PETMEM
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xf000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = rom_read(addr);
+        val4 = petmemrom_trap_read(addr);
+        LOG(("mem_initialize_trap_rom addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 /* This does the plain 8032 configuration, as 8096 stuff only comes up when
    writing to $fff0.  */
 void mem_initialize_memory(void)
@@ -1798,9 +1910,11 @@ void mem_initialize_memory(void)
 
     /* setup watchpoint tables */
     _mem_read_tab_watch[0] = zero_read_watch;
+    _mem_read_tab_watch_opcode[0] = zero_read_watch_opcode;
     _mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i < 0x101; i++) {
         _mem_read_tab_watch[i] = read_watch;
+        _mem_read_tab_watch_opcode[i] = read_watch_opcode;
         _mem_write_tab_watch[i] = store_watch;
     }
 
@@ -1835,6 +1949,9 @@ void mem_initialize_memory(void)
 #if USE_MMU_TRANSLATE
     maincpu_resync_limits();
 #endif
+
+
+    mem_initialize_trap_rom();
 }
 
 #if USE_MMU_TRANSLATE

@@ -178,7 +178,7 @@ static void WDC_WAI(void)
 
 #define FETCH_OPCODE(o)                        \
     do {                                       \
-        o = LOAD(reg_pc);                      \
+        o = LOAD_OPCODE(reg_pc);               \
         if (fetch_tab[o & 0xff]) {             \
             o |= LOAD(reg_pc + 1) << 8;        \
             if (fetch_tab[o & 0xff] - 1) {     \
@@ -204,7 +204,7 @@ static void WDC_WAI(void)
 
 #define FETCH_OPCODE(o)                                 \
     do {                                                \
-        (o).ins = LOAD(reg_pc);                         \
+        (o).ins = LOAD_OPCODE(reg_pc);                  \
         if (fetch_tab[(o).ins]) {                       \
             (o).op.op16 = LOAD(reg_pc + 1);             \
             if (fetch_tab[(o).ins - 1]) {               \

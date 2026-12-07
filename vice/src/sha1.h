@@ -43,7 +43,7 @@ void SHA1Final(
     );
 
 void SHA1(
-    unsigned char *hash_out,
+    unsigned char *hash_out,    /* 20 bytes */
     const unsigned char *str,
     uint32_t len);
 

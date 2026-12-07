@@ -26,12 +26,21 @@
 
 #include "vice.h"
 
+#include "log.h"
 #include "mem.h"
 #include "tedtypes.h"
 #include "types.h"
 
 #ifdef FEATURE_CPUMEMHISTORY
 #include "monitor.h"
+#endif
+
+/* #define DEBUG_CPU */
+
+#ifdef DEBUG_CPU
+#define DBG(x) log_printf x
+#else
+#define DBG(x)
 #endif
 
 #define CPU_DELAY_CLK ted_delay_clk();
@@ -57,6 +66,12 @@ static uint8_t memmap_mem_read(unsigned int addr)
 {
     memmap_mark_read(addr);
     return (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)(addr));
+}
+
+static uint8_t memmap_mem_read_opcode(unsigned int addr)
+{
+    memmap_mark_read(addr);
+    return (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr));
 }
 
 static uint8_t memmap_mem_read_dummy(unsigned int addr)

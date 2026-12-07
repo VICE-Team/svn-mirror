@@ -89,4 +89,11 @@ uint8_t *mem_get_open_space(void);
 
 void store_bank_io(uint16_t addr, uint8_t byte);
 
+void mem_initialize_trap_rom(void);
+
+#include "mem.h"
+
+read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index);
+read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index);
+
 #endif

@@ -34,6 +34,7 @@
 #define CBM2_ROM_SIZE           0x10000         /* complete bank 15 */
 
 extern uint8_t mem_rom[CBM2_ROM_SIZE];
+extern uint8_t mem_trap_rom[CBM2_ROM_SIZE];
 
 /* new cart system */
 #define CBM2_CART_BLK08   (1 << 0)

@@ -41,6 +41,7 @@
 
 extern uint8_t mem_chargen_rom[PET_CHARGEN_ROM_SIZE];
 extern uint8_t mem_rom[PET_ROM_SIZE];
+extern uint8_t mem_trap_rom[PET_ROM_SIZE];
 extern uint8_t mem_6809rom[];
 
 struct petres_s;

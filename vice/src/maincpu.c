@@ -115,6 +115,11 @@ log_t maincpu_log = LOG_DEFAULT;
     memmap_mem_read(addr)
 #endif
 
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    memmap_mem_read_opcode(addr)
+#endif
+
 #ifndef STORE_ZERO
 #define STORE_ZERO(addr, value) \
     memmap_mem_store((addr) & 0xff, value)
@@ -156,6 +161,11 @@ log_t maincpu_log = LOG_DEFAULT;
 #ifndef LOAD
 #define LOAD(addr) \
     (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)(addr))
+#endif
+
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr))
 #endif
 
 #ifndef STORE_ZERO
