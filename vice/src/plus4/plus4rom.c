@@ -41,6 +41,13 @@
 #include "sysfile.h"
 #include "types.h"
 
+/* #define DEBUG_ROM */
+
+#ifdef DEBUG_ROM
+#define DBG(x) log_printf x
+#else
+#define DBG(x)
+#endif
 
 static log_t plus4rom_log = LOG_DEFAULT;
 
@@ -93,8 +100,11 @@ int plus4rom_load_kernal(const char *rom_name)
         restore_trapflags();
         return -1;
     }
+    /* initialize the trap rom image */
     memcpy(plus4memrom_kernal_trap_rom, plus4memrom_kernal_rom,
            PLUS4_KERNAL_ROM_SIZE);
+
+    mem_initialize_trap_rom();
 
     restore_trapflags();
 

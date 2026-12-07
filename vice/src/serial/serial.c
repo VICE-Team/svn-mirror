@@ -40,6 +40,13 @@
 #include "traps.h"
 #include "types.h"
 
+/* #define DEBUG_SERIAL */
+
+#ifdef DEBUG_SERIAL
+#define DBG(x) log_printf x
+#else
+#define DBG(x)
+#endif
 
 /* Flag: Have traps been installed?  */
 static int traps_installed = 0;
@@ -56,6 +63,7 @@ int serial_init(const trap_t *trap_list)
 {
     serial_log = log_open("Serial");
 
+    DBG(("serial_init"));
     /* Remove installed traps, if any.  */
     serial_remove_traps();
 
@@ -74,6 +82,7 @@ void serial_shutdown(void)
 {
     unsigned int unit;
 
+    DBG(("serial_shutdown"));
     for (unit = 0; unit < SERIAL_MAXDEVICES; unit++) {
         machine_bus_device_detach(unit);
     }
@@ -81,6 +90,7 @@ void serial_shutdown(void)
 
 int serial_install_traps(void)
 {
+    DBG(("serial_install_traps"));
     if (!traps_installed && serial_traps != NULL) {
         const trap_t *p;
 
@@ -94,6 +104,7 @@ int serial_install_traps(void)
 
 int serial_remove_traps(void)
 {
+    DBG(("serial_remove_traps"));
     if (traps_installed && serial_traps != NULL) {
         const trap_t *p;
 

@@ -281,12 +281,18 @@ void traps_shutdown(void)
 static int install_trap(const trap_t *t)
 {
     int i;
+    unsigned int got = 0;
 
     for (i = 0; i < 3; i++) {
-        if ((t->readfunc)((uint16_t)(t->address + i)) != t->check[i]) {
+        if ((got = (t->readfunc)((uint16_t)(t->address + i))) != t->check[i]) {
             log_error(traps_log,
-                      "Incorrect checkbyte for trap `%s'.  Not installed.",
-                      t->name);
+                      "Incorrect checkbyte #%d '$%02x' for trap `%s'.  Not installed.",
+                      i, got, t->name);
+            for (i = 0; i < 3; i++) {
+                got = (t->readfunc)((uint16_t)(t->address + i));
+                log_error(traps_log,
+                          "#%d $%04x: got $%02x expected $%02x.", i, (unsigned)(t->address + i), got, t->check[i]);
+            }
             return -1;
         }
     }
@@ -379,6 +385,9 @@ int traps_refresh(void)
     return res;
 }
 
+/* handle a (kernal-) ROM trap
+ * called by the CPU core(s) when they run a 0x02 opcode (which would normally JAM)
+ */
 uint32_t traps_handler(void)
 {
     traplist_t *p = traplist;
@@ -404,7 +413,7 @@ uint32_t traps_handler(void)
         p = p->next;
     }
 
-    return (uint32_t)-1;
+    return (uint32_t)-1;  /* failure, no trap at this PC */
 }
 
 int traps_checkaddr(unsigned int addr)

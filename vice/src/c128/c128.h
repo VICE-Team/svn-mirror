@@ -75,4 +75,7 @@ void machine_autostart_reset_c64(void);
 void machine_tape_init_c64(void);
 void machine_tape_init_c128(void);
 
+void mem_initialize_trap_rom(void);
+void mem_initialize_trap_rom_c128(void);
+
 #endif

@@ -85,13 +85,15 @@ static void plus4memrom_basic_store(uint16_t addr, uint8_t value)
 
 uint8_t plus4memrom_trap_read(uint16_t addr)
 {
-    DBG(("plus4memrom_trap_read 0x%04x", addr));
+    uint8_t ret = 0;
     switch (addr & 0xc000) {
         case 0xc000:
-            return plus4memrom_kernal_trap_rom[addr & 0x3fff];
+            ret = plus4memrom_kernal_trap_rom[addr & 0x3fff];
+            break;
     }
 
-    return 0;
+    /*DBG(("plus4memrom_trap_read 0x%04x:%02x", addr, ret));*/
+    return ret;
 }
 
 void plus4memrom_trap_store(uint16_t addr, uint8_t value)
@@ -106,7 +108,7 @@ void plus4memrom_trap_store(uint16_t addr, uint8_t value)
 /* c0lo internal "function rom" (plus4) */
 uint8_t plus4memrom_extromlo1_read(uint16_t addr)
 {
-    DBG(("plus4memrom_extromlo1_read 0x%04x", addr));
+    /*DBG(("plus4memrom_extromlo1_read 0x%04x", addr));*/
     return extromlo1[addr & 0x3fff];
 }
 

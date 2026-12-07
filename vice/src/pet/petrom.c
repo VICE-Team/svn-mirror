@@ -641,6 +641,9 @@ int petrom_load_kernal(void)
         petrom_get_kernal_checksum();
         petres.rompatch = 0;
         petrom_patch_2001();
+
+        /* copy loaded kernal to trap rom */
+        memcpy(mem_trap_rom + 0x7000, mem_rom + 0x7000, 0x1000);
     }
 
     petrom_checksum();

@@ -284,6 +284,13 @@ static uint8_t memmap_mem_read(unsigned int addr)
     return (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)(addr));
 }
 
+static uint8_t memmap_mem_read_opcode(unsigned int addr)
+{
+    check_ba();
+    memmap_mem_update(addr, 0, 0);
+    return (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr));
+}
+
 static uint8_t memmap_mem_read_dummy(unsigned int addr)
 {
     check_ba();
@@ -313,6 +320,11 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
 #ifndef LOAD
 #define LOAD(addr) \
     memmap_mem_read(addr)
+#endif
+
+#ifndef LOAD_OPCODE
+#define LOAD_OPCODE(addr) \
+    memmap_mem_read_opcode(addr)
 #endif
 
 #ifndef LOAD_DUMMY

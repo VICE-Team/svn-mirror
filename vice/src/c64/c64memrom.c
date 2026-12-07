@@ -28,6 +28,7 @@
 
 #include "c64mem.h"
 #include "c64memrom.h"
+#include "log.h"
 #include "types.h"
 
 uint8_t c64memrom_basic64_rom[C64_BASIC_ROM_SIZE];

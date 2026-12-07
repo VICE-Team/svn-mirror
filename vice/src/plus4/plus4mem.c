@@ -61,7 +61,7 @@
 #include "types.h"
 #include "mos6510.h"
 
-/* #define DEBUG_MEM */
+#define DEBUG_MEM
 
 #ifdef DEBUG_MEM
 #define DBG(x) log_printf x
@@ -83,6 +83,7 @@ uint8_t mem_ram[PLUS4_RAM_SIZE];
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used for kernal traps) */
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 #if USE_MMU_TRANSLATE
 static uint8_t **_mem_read_base_tab_ptr;
@@ -92,13 +93,15 @@ static int *mem_read_limit_tab_ptr;
 /* Memory read and write tables.  */
 static store_func_ptr_t mem_write_tab[NUM_CONFIGS][0x101];
 static read_func_ptr_t mem_read_tab[NUM_CONFIGS][0x101];
+static read_func_ptr_t mem_read_tab_opcode[NUM_CONFIGS][0x101]; /* opcode fetches (used for kernal traps) */
 #if USE_MMU_TRANSLATE
 static uint8_t *mem_read_base_tab[NUM_CONFIGS][0x101];
 static int mem_read_limit_tab[NUM_CONFIGS][0x101];
 #endif
-
+/* Memory read and write tables. (watchpoint handling) */
 static store_func_ptr_t mem_write_tab_watch[0x101];
 static read_func_ptr_t mem_read_tab_watch[0x101];
+static read_func_ptr_t mem_read_tab_watch_opcode[0x101];
 
 /* Processor port.  */
 pport_t pport;
@@ -395,7 +398,11 @@ void zero_store(uint16_t addr, uint8_t value)
 /* called by mem_config_set(), mem_toggle_watchpoints() */
 static void mem_update_tab_ptrs(int flag)
 {
+    /*DBG(("mem_update_tab_ptrs watchpoints:%d", flag));*/
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = mem_read_tab_watch;
         _mem_write_tab_ptr = mem_write_tab_watch;
         if (flag > 1) {
@@ -412,11 +419,13 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_tab_ptr = mem_write_tab[mem_config];
         _mem_read_tab_ptr_dummy = mem_read_tab[mem_config];
         _mem_write_tab_ptr_dummy = mem_write_tab[mem_config];
+        _mem_read_tab_ptr_opcode = mem_read_tab_opcode[mem_config];
     }
 }
 
 static void mem_config_set(unsigned int config)
 {
+    /*DBG(("mem_config_set config:0x%02x", config));*/
     mem_config = config;
 
     mem_update_tab_ptrs(watchpoints_active);
@@ -463,12 +472,26 @@ static uint8_t read_watch(uint16_t addr)
     return ted.last_cpu_val;
 }
 
-
 static void store_watch(uint16_t addr, uint8_t value)
 {
     ted.last_cpu_val = value;
     monitor_watch_push_store_addr(addr, e_comp_space);
     mem_write_tab[mem_config][addr >> 8](addr, value);
+}
+
+static uint8_t zero_read_watch_opcode(uint16_t addr)
+{
+    addr &= 0xff;
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    ted.last_cpu_val = mem_read_tab_opcode[mem_config][0](addr);
+    return ted.last_cpu_val;
+}
+
+static uint8_t read_watch_opcode(uint16_t addr)
+{
+    monitor_watch_push_load_addr(addr, e_comp_space);
+    ted.last_cpu_val = mem_read_tab_opcode[mem_config][addr >> 8](addr);
+    return ted.last_cpu_val;
 }
 
 void mem_toggle_watchpoints(int flag, void *context)
@@ -527,6 +550,22 @@ void mem_store(uint16_t addr, uint8_t value)
 uint8_t mem_read(uint16_t addr)
 {
     return _mem_read_tab_ptr[addr >> 8](addr);
+}
+
+read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab[base][index];
+}
+
+read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index)
+{
+    return mem_read_tab_opcode[base][index];
+}
+
+static void mem_read_tab_opcode_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
+{
+    /*DBG(("mem_read_tab_opcode_set base:%d index:%d 0x%02x", base, index));*/
+    mem_read_tab_opcode[base][index] = read_func;
 }
 
 /* this should return the data floating on the bus (CPU reads the bus) */
@@ -757,11 +796,62 @@ static void set_write_hook(int config, int page, store_func_t *f)
     mem_write_tab[config][page] = f;
 }
 
+void mem_initialize_trap_rom(void)
+{
+    int i, j;
+    /* FIXME: duplicated in plus4rom.c:plus4rom_load_kernal */
+    DBG(("mem_initialize_trap_rom copy to trap ROM"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < NUM_CONFIGS; i++) {
+        for (j = 0; j < 0x100; j++) {
+            read_func_ptr_t readfunc = mem_read_tab_get(i, j);
+            /* FIXME: this cant be quite correct */
+            if (readfunc == plus4memrom_kernal_read) {
+                DBG(("trap read config:%d addr:0x%02x00", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, plus4memrom_trap_read);
+            } else if (readfunc == plus4cart_kernal_read) {
+                DBG(("trap read config:%d addr:0x%02x00", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, plus4memrom_trap_read);
+            } else if (readfunc) {
+                mem_read_tab_opcode_set(i, j, readfunc);
+            } else {
+                DBG(("mem_initialize_trap_rom %d:0x%02x readfunc(1) is NULL", i, (unsigned)j));
+                mem_read_tab_opcode_set(i, j, NULL);
+            }
+        }
+    }
+    DBG(("mem_initialize_trap_rom mem_config: 0x%02x", mem_config));
+    /*_mem_read_tab_ptr_opcode = mem_read_tab_opcode[1];*/
+    _mem_read_tab_ptr_opcode = mem_read_tab_opcode[mem_config];
+
+#ifdef DEBUG_MEM
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xc000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(0x07, addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom %d:0x%02x readfunc(2) is NULL", i, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(0x07, addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            DBG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", i, addr));
+        }
+        val3 = plus4memrom_kernal_read(addr);
+        val4 = plus4memrom_trap_read(addr);
+        DBG(("mem_initialize_trap_rom addr:0x%04x read:0x%02x trap:0x%02x rom:0x%02x traprom:0x%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 void mem_initialize_memory(void)
 {
     int i, j;
     int ram_size;
-
+    DBG(("mem_initialize_memory"));
     if (resources_get_int("RamSize", &ram_size) < 0) {
         return;
     }
@@ -801,9 +891,11 @@ void mem_initialize_memory(void)
 
     /* setup watchpoint tables */
     mem_read_tab_watch[0] = zero_read_watch;
+    mem_read_tab_watch_opcode[0] = zero_read_watch_opcode;
     mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i <= 0x100; i++) {
         mem_read_tab_watch[i] = read_watch;
+        mem_read_tab_watch_opcode[i] = read_watch_opcode;
         mem_write_tab_watch[i] = store_watch;
     }
 
@@ -957,7 +1049,7 @@ void mem_initialize_memory(void)
 #endif
     }
 
-    /* Setup Kernal ROM and extension ROMs at $E000-$FFFF.  */
+    /* Setup Kernal ROM and extension ROMs at $C000-$FFFF.  */
     for (i = 0xc0; i <= 0xff; i++) {
 #if 0
         mem_read_tab[1][i] = plus4memrom_kernal_read;
@@ -1041,6 +1133,7 @@ void mem_initialize_memory(void)
 #endif
     }
 
+    /* fc00-ffff are special */
     for (i = 0; i < NUM_CONFIGS; i += 2) {
         mem_read_tab[i + 1][0xfc] = plus4memrom_kernal_read;
 #if USE_MMU_TRANSLATE
@@ -1129,6 +1222,7 @@ void mem_initialize_memory(void)
                 break;
         }
 
+        /* wrap around */
         mem_read_tab[i + 0][0x100] = mem_read_tab[i + 0][0];
         mem_write_tab[i + 0][0x100] = mem_write_tab[i + 0][0];
 #if USE_MMU_TRANSLATE
@@ -1140,6 +1234,9 @@ void mem_initialize_memory(void)
         mem_read_base_tab[i + 1][0x100] = mem_read_base_tab[i + 1][0];
 #endif
     }
+
+    mem_initialize_trap_rom();
+
     if (hard_reset_flag) {
         hard_reset_flag = 0;
         mem_config = 1;

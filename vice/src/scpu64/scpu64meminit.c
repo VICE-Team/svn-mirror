@@ -39,7 +39,7 @@
 #include "vicii-mem.h"
 #include "log.h"
 
-/* #define DEBUG_SCPUMEMINIT */
+#define DEBUG_SCPUMEMINIT
 
 #ifdef DEBUG_SCPUMEMINIT
 #define DBG(x)  log_printf x
@@ -290,7 +290,7 @@ void scpu64meminit(void)
                     /* write hook preset, ram */
                     break;
                 case KT:
-                    mem_read_tab_set(k, j, ram1_read);
+                    mem_read_tab_set(k, j, ram1_trap_read);
 #if USE_MMU_TRANSLATE
 #if 1
                     mem_read_base_set(k, j, (uint8_t*)((uintptr_t)mem_trap_ram - (uintptr_t)0xe000));
@@ -496,4 +496,6 @@ void scpu64meminit(void)
             }
         }
     }
+
+    mem_initialize_trap_rom();
 }

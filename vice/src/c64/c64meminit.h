@@ -34,4 +34,6 @@ extern const unsigned int c64meminit_roml_config[32];
 extern const unsigned int c64meminit_romh_config[32];
 extern const unsigned int c64meminit_romh_mapping[32];
 
+void mem_initialize_trap_rom(void); /* c128 needs this */
+
 #endif

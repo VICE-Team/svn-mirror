@@ -267,6 +267,10 @@ static const uint8_t burst_status_tab[] = {
 #define LOAD(addr) \
     mem_read((uint16_t)(addr))
 
+/* FIXME: could use specific fetch function here */
+#define LOAD_OPCODE(addr) \
+    mem_read((uint16_t)(addr))
+
 /* Route zero page operations through register 10 (zeropage mapper) */
 
 #define STORE_ZERO(addr, value) \
@@ -420,7 +424,7 @@ static const uint8_t burst_status_tab[] = {
                     CLK_ADD(CLK, 1);                                                                   \
                 }                                                                                      \
             } else {                                                                                   \
-                o = LOAD(reg_pc);                                                                      \
+                o = LOAD_OPCODE(reg_pc);                                                               \
                 CLK_ADD(CLK, 1);                                                                       \
                 dtvrewind++;                                                                           \
                 o |= LOAD(reg_pc + 1) << 8;                                                            \
@@ -436,7 +440,7 @@ static const uint8_t burst_status_tab[] = {
         }                                                                                              \
     } while (0)
 
-#else /* !ALLOW_UNALIGNED_ACCESS */
+#else /* !ALLOW_UNALIGNED_ACCESS && USE_MMU_TRANSLATE */
 /* TODO optimize */
 #define FETCH_OPCODE(o)                                                                                \
     do {                                                                                               \
@@ -540,8 +544,9 @@ static const uint8_t burst_status_tab[] = {
         }                                                                                              \
     } while (0)
 
-#endif /* !ALLOW_UNALIGNED_ACCESS */
-#else
+#endif /* !ALLOW_UNALIGNED_ACCESS && USE_MMU_TRANSLATE */
+#else /* !USE_MMU_TRANSLATE */
+/* FIXME: the "burst" codepath is not using LOAD_OPCODE, and so will miss kernal traps */
 #if defined ALLOW_UNALIGNED_ACCESS
 #define FETCH_OPCODE(o)                                                                                \
     do {                                                                                               \
@@ -595,7 +600,7 @@ static const uint8_t burst_status_tab[] = {
         } else {                                                                                       \
             burst_broken = 1;                                                                          \
             burst_diff = 0;                                                                            \
-            o = LOAD(reg_pc);                                                                      \
+            o = LOAD_OPCODE(reg_pc);                                                               \
             CLK_ADD(CLK, 1);                                                                       \
             dtvrewind++;                                                                           \
             o |= LOAD(reg_pc + 1) << 8;                                                            \
@@ -612,6 +617,7 @@ static const uint8_t burst_status_tab[] = {
 
 #else /* !ALLOW_UNALIGNED_ACCESS */
 /* TODO optimize */
+/* FIXME: the "burst" codepath is not using LOAD_OPCODE, and so will miss kernal traps */
 #define FETCH_OPCODE(o)                                                                                \
     do {                                                                                               \
         dtvrewind = 0;                                                                                 \
@@ -673,7 +679,7 @@ static const uint8_t burst_status_tab[] = {
         } else {                                                                                       \
             burst_broken = 1;                                                                          \
             burst_diff = 0;                                                                            \
-            (o).ins = LOAD(reg_pc);                                                                \
+            (o).ins = LOAD_OPCODE(reg_pc);                                                         \
             CLK_ADD(CLK, 1);                                                                       \
             dtvrewind++;                                                                           \
             (o).op.op16 = LOAD(reg_pc + 1);                                                        \

@@ -64,6 +64,14 @@
 #include "types.h"
 #include "vsync.h"
 
+/* #define DEBUG_CBM2MEM */
+
+#ifdef DEBUG_CBM2MEM
+#define LOG(x)  log_printf  x
+#else
+#define LOG(x)
+#endif
+
 void cia1_set_extended_keyboard_rows_mask(uint8_t foo)
 {
 }
@@ -73,7 +81,10 @@ void cia1_set_extended_keyboard_rows_mask(uint8_t foo)
 
 uint8_t mem_ram[CBM2_RAM_SIZE];            /* 1M, banks 0-14 plus extension RAM
                                            in bank 15 */
+/* FIXME: kernal loads to mem_rom + 0xe000 */
 uint8_t mem_rom[CBM2_ROM_SIZE];            /* complete bank 15 ROM + video RAM */
+uint8_t mem_trap_rom[CBM2_ROM_SIZE];       /* complete bank 15 ROM + video RAM */
+
 uint8_t mem_chargen_rom[CBM2_CHARGEN_ROM_SIZE];
 
 /* Pointer to the chargen ROM.  */
@@ -88,6 +99,7 @@ int cbm2mem_bank_ind = -1;
 
 /* Memory read and write tables - banked. */
 static read_func_ptr_t _mem_read_tab[16][0x101];
+static read_func_ptr_t _mem_read_tab_opcode[16][0x101]; /* opcode fetches (used by traps) */
 static store_func_ptr_t _mem_write_tab[16][0x101];
 #if USE_MMU_TRANSLATE
 static uint8_t *_mem_read_base_tab[16][0x101];
@@ -96,6 +108,7 @@ static int mem_read_limit_tab[3][0x101];
 
 /* watch tables are fixed */
 static read_func_ptr_t _mem_read_tab_watch[0x101];
+static read_func_ptr_t _mem_read_tab_watch_opcode[0x101]; /* opcode fetches (used by traps) */
 static read_func_ptr_t _mem_read_ind_tab_watch[0x101];
 static store_func_ptr_t _mem_write_tab_watch[0x101];
 static store_func_ptr_t _mem_write_ind_tab_watch[0x101];
@@ -104,6 +117,7 @@ read_func_ptr_t *_mem_read_tab_ptr;
 read_func_ptr_t *_mem_read_ind_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
 store_func_ptr_t *_mem_write_ind_tab_ptr;
+read_func_ptr_t *_mem_read_tab_ptr_opcode; /* opcode fetches (used by traps) */
 read_func_ptr_t *_mem_read_tab_ptr_dummy;
 store_func_ptr_t *_mem_write_tab_ptr_dummy;
 read_func_ptr_t *_mem_read_ind_tab_ptr_dummy;
@@ -393,15 +407,34 @@ static void store_zeroX(uint16_t addr, uint8_t value)
     }
 }
 
+/* FIXME: in the cbm2 emulator all ROMs go into one merged array, so this
+   function replaces what XXXmemrom_kernal_read etc is used for in the other
+   emulators */
 uint8_t rom_read(uint16_t addr)
 {
     return mem_rom[addr];
 }
 
-
 void rom_store(uint16_t addr, uint8_t value)
 {
     mem_rom[addr] = value;
+}
+
+static uint8_t cbm2memrom_trap_read(uint16_t addr)
+{
+    switch (addr & 0xf000) {
+            /* basic */
+        case 0x8000:
+        case 0x9000:
+        case 0xa000:
+        case 0xb000:
+            /* kernal */
+        case 0xe000:
+        case 0xf000:
+            return mem_trap_rom[addr];
+    }
+
+    return mem_rom[addr];
 }
 
 uint8_t read_unused(uint16_t addr)
@@ -489,6 +522,32 @@ uint8_t mem_read(uint16_t addr)
     return _mem_read_tab_ptr[addr >> 8](addr);
 }
 
+#if 0
+static void mem_read_tab_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
+{
+    /*LOG(("mem_read_tab_set %02x %02x %p", base, index, read_func));*/
+    _mem_read_tab[base][index] = read_func;
+}
+#endif
+
+static read_func_ptr_t mem_read_tab_get(unsigned int base, unsigned int index)
+{
+    return _mem_read_tab[base][index];
+}
+
+#ifdef DEBUG_CBM2MEM
+static read_func_ptr_t mem_read_tab_opcode_get(unsigned int base, unsigned int index)
+{
+    return _mem_read_tab_opcode[base][index];
+}
+#endif
+
+static void mem_read_tab_opcode_set(unsigned int base, unsigned int index, read_func_ptr_t read_func)
+{
+    /*LOG(("mem_read_tab_opcode_set %02x %02x %p", base, index, read_func));*/
+    _mem_read_tab_opcode[base][index] = read_func;
+}
+
 /* ------------------------------------------------------------------------- */
 
 static void store_io(uint16_t addr, uint8_t value)
@@ -569,6 +628,9 @@ static uint8_t read_io(uint16_t addr)
 static void mem_update_tab_ptrs(int flag)
 {
     if (flag) {
+        /* enable watchpoints on opcode fetches */
+        _mem_read_tab_ptr_opcode = _mem_read_tab_watch_opcode;
+        /* enable watchpoints on regular accesses */
         _mem_read_tab_ptr = _mem_read_tab_watch;
         _mem_write_tab_ptr = _mem_write_tab_watch;
         _mem_read_ind_tab_ptr = _mem_read_ind_tab_watch;
@@ -595,7 +657,10 @@ static void mem_update_tab_ptrs(int flag)
         _mem_write_ind_tab_ptr = _mem_write_tab[cbm2mem_bank_ind];
         _mem_read_ind_tab_ptr_dummy = _mem_read_tab[cbm2mem_bank_ind];
         _mem_write_ind_tab_ptr_dummy = _mem_write_tab[cbm2mem_bank_ind];
+        /* FIXME: what about _ind_ */
+        _mem_read_tab_ptr_opcode = _mem_read_tab_opcode[cbm2mem_bank_exec];
     }
+
 }
 
 /* FIXME: TODO! */
@@ -615,6 +680,56 @@ void mem_reset(void)
 }
 
 /* ------------------------------------------------------------------------- */
+#define NUM_CONFIGS 16
+static void mem_initialize_trap_rom(void)
+{
+    int i, j;
+    LOG(("mem_initialize_trap_rom creating trap ROM opcode table"));
+    /* copy mem read tables, except with the kernal replaced by trap ROM */
+    for (i = 0; i < NUM_CONFIGS; i++) {
+        for (j = 0; j < 0x100; j++) {
+            read_func_ptr_t readfunc = mem_read_tab_get(i, j);
+            if (readfunc == rom_read) {
+                mem_read_tab_opcode_set(i, j, cbm2memrom_trap_read);
+                /*printf("T");*/
+            } else if (readfunc) {
+                mem_read_tab_opcode_set(i, j, readfunc);
+                /*printf(".");*/
+            } else {
+                /*printf("0");*/
+                /*LOG(("mem_initialize_trap_rom %02x:%02x readfunc(1) is NULL", i, (unsigned)j));*/
+                mem_read_tab_opcode_set(i, j, NULL);
+            }
+        }
+        /*printf("\n");*/
+    }
+#ifdef DEBUG_CBM2MEM
+    /*_mem_read_tab_ptr_opcode = mem_read_tab_opcode[1];*/
+    /*_mem_read_tab_ptr_opcode = _mem_read_tab_opcode[mem_config];*/
+    LOG(("mem_initialize_trap_rom"));
+
+    for (i = 0; i < 4; i++) {
+        unsigned int val1 = 0x42, val2 = 0x42, val3, val4;
+        unsigned int addr = 0xe000 + i;
+        read_func_ptr_t readfunc = mem_read_tab_get(0x0f, addr >> 8);
+        if (readfunc) {
+            val1 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(2) is NULL", 0, addr));
+        }
+        readfunc = mem_read_tab_opcode_get(0x0f, addr >> 8);
+        if (readfunc) {
+            val2 = readfunc(addr);
+        } else {
+            LOG(("mem_initialize_trap_rom %d:%02x readfunc(3) is NULL", 0, addr));
+        }
+        val3 = rom_read(addr);
+        val4 = cbm2memrom_trap_read(addr);
+        LOG(("mem_initialize_trap_rom addr:%04x read:%02x trap:%02x rom:%02x traprom:%02x", addr, val1, val2, val3, val4));
+    }
+#endif
+}
+
 
 void mem_initialize_memory(void)
 {
@@ -677,6 +792,8 @@ void mem_initialize_memory(void)
     _mem_write_tab_watch[0] = zero_store_watch;
     _mem_read_ind_tab_watch[0] = zero_read_ind_watch;
     _mem_write_ind_tab_watch[0] = zero_store_ind_watch;
+
+    mem_initialize_trap_rom();
 }
 
 void mem_initialize_memory_bank(int i)
@@ -893,6 +1010,10 @@ void mem_initialize_memory_bank(int i)
 #endif
             break;
     }
+
+    /*mem_initialize_trap_rom();*/
+
+    /* wrap around */
     _mem_read_tab[i][0x100] = _mem_read_tab[i][0];
     _mem_write_tab[i][0x100] = _mem_write_tab[i][0];
 #if USE_MMU_TRANSLATE

@@ -430,7 +430,8 @@
 #if USE_MMU_TRANSLATE
 #define FETCH_PARAM(addr) ((((int)(addr)) < bank_limit) ? (CLK_INC(CLK), bank_base[addr]) : LOAD_PBR(addr))
 #else
-#define FETCH_PARAM(addr) (LOAD_PBR(addr))
+/* FIXME: we should really create a FETCH_OPCODE macro and use LOAD_LONG_OPCODE (only) there */
+#define FETCH_PARAM(addr) (LOAD_LONG_OPCODE((addr) + ((reg_pbr) << 16)))
 #endif
 #endif
 
@@ -1729,8 +1730,8 @@
 
 #define INY() INCDECI(reg_y, ++)
 
-/* The 0x02 COP opcode is also used to patch the ROM.  The function trap_handler()
-   returns nonzero if this is not a patch, but a `real' NOP instruction. */
+/* The 0x02 COP opcode is also used to patch the ROM.  The function traps_handler()
+   returns nonzero if this is not a patch, but a `real' JAM02 instruction. */
 
 #define COP_02()                                                \
   do {                                                          \

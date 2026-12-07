@@ -184,7 +184,7 @@ int maincpu_ba_low_flags = 0;
 #if !defined WORDS_BIGENDIAN && defined ALLOW_UNALIGNED_ACCESS
 #define FETCH_OPCODE(o)                                        \
     do {                                                       \
-            o = LOAD(reg_pc);                                  \
+            o = LOAD_OPCODE(reg_pc);                           \
             SET_LAST_OPCODE(p0);                               \
             CLK_INC();                                         \
             o |= LOAD(reg_pc + 1) << 8;                        \
@@ -198,7 +198,7 @@ int maincpu_ba_low_flags = 0;
 #else /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
 #define FETCH_OPCODE(o)                                          \
     do {                                                         \
-            (o).ins = LOAD(reg_pc);                              \
+            (o).ins = LOAD_OPCODE(reg_pc);                       \
             SET_LAST_OPCODE(p0);                                 \
             CLK_INC();                                           \
             (o).op.op16 = LOAD(reg_pc + 1);                      \

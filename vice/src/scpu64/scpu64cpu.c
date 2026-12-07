@@ -366,16 +366,35 @@ static inline void store_long(uint32_t addr, uint8_t value)
     scpu64_clock_inc(1);
 }
 
+/* FIXME: rename, why call them _LONG when they return uint8 */
 #define LOAD_LONG(addr) load_long(addr)
+#define LOAD_LONG_OPCODE(addr) load_long_opcode(addr)
 
 static inline uint8_t load_long(uint32_t addr)
 {
     uint8_t tmp;
 
     if ((addr) & ~0xffff) {
+        /* if addr > 0xffff, then use mem_read2 */
         tmp = mem_read2(addr);
     } else {
         tmp = (*_mem_read_tab_ptr[(addr) >> 8])((uint16_t)addr);
+    }
+    scpu64_clock_inc(0);
+    return tmp;
+}
+
+static inline uint8_t load_long_opcode(uint32_t addr)
+{
+    uint8_t tmp;
+
+    if ((addr) & ~0xffff) {
+        /* if addr > 0xffff, then use mem_read2 */
+        /* FIXME: confirm that this is really what should happen (what does that
+                  mean regarding traps? */
+        tmp = mem_read2(addr);
+    } else {
+        tmp = (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)addr);
     }
     scpu64_clock_inc(0);
     return tmp;
@@ -411,7 +430,8 @@ int scpu64_snapshot_read_cpu_state(snapshot_module_t *m)
 #if USE_MMU_TRANSLATE
 #define FETCH_PARAM(addr) ((((int)(addr)) < bank_limit) ? (check_ba(), scpu64_clock_inc(0), bank_base[addr]) : LOAD_PBR(addr))
 #else
-#define FETCH_PARAM(addr) (LOAD_PBR(addr))
+/* FIXME: we should really create a FETCH_OPCODE macro and use LOAD_LONG_OPCODE (only) there */
+#define FETCH_PARAM(addr) (LOAD_LONG_OPCODE((addr) + ((reg_pbr) << 16)))
 #endif
 
 #define FETCH_PARAM_DUMMY(addr) scpu64_clock_inc(0)

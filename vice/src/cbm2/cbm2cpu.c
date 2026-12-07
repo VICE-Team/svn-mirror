@@ -99,6 +99,13 @@ static uint8_t memmap_mem_read_dummy(unsigned int addr)
     return (*_mem_read_tab_ptr_dummy[(addr) >> 8])((uint16_t)(addr));
 }
 
+/* used (just) for opcode fetches */
+static uint8_t memmap_mem_read_opcode(unsigned int addr)
+{
+    memmap_mark_read(addr);
+    return (*_mem_read_tab_ptr_opcode[(addr) >> 8])((uint16_t)(addr));
+}
+
 static void memmap_mem_store_dummy(unsigned int addr, unsigned int value)
 {
     monitor_memmap_store(addr, MEMMAP_RAM_W);
