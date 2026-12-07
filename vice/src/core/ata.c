@@ -89,6 +89,7 @@ struct ata_drive_s {
     int locked;
     int wcache;
     int lookahead;
+    int eightbit;
     ata_drive_type_t type;
     int busy; /* bits: spinup, seek, reset */
     int pos;
@@ -197,6 +198,7 @@ static void drive_diag(ata_drive_t *drv)
     drv->legacy = 0;
     drv->bufp = drv->sector_size;
     drv->cmd = 0x08;
+    drv->eightbit = 0;
 }
 
 static void ata_set_command_block(ata_drive_t *drv)
@@ -810,6 +812,13 @@ static void ata_execute_command(ata_drive_t *drv, uint8_t value)
             return;
         case 0xef:
             switch (drv->features) {
+                case 0x01:
+                    debug((drv->log, "SET 8BIT"));
+                    if (drv->type == ATA_DRIVE_CF)
+                        drv->eightbit = 1;
+                    else
+                        drv->error = ATA_ABRT;
+                    return;
                 case 0x02:
                     debug((drv->log, "SET ENABLE WRITE CACHE"));
                     drv->wcache = 1;
@@ -826,6 +835,12 @@ static void ata_execute_command(ata_drive_t *drv, uint8_t value)
                 case 0x55:
                     debug((drv->log, "SET DISABLE LOOK-AHEAD"));
                     drv->lookahead = 0;
+                    return;
+                case 0x81:
+                    if (drv->type == ATA_DRIVE_CF)
+                        drv->eightbit = 0;
+                    else
+                        drv->error = ATA_ABRT;
                     return;
                 case 0x82:
                     debug((drv->log, "SET DISABLE WRITE CACHE"));
@@ -1074,8 +1089,12 @@ uint16_t ata_register_read(ata_drive_t *drv, uint16_t addr, uint16_t bus)
                 case 0xec:
                 case 0xe4:
                 case 0xa1:
-                    res = drv->buffer[drv->bufp] | (drv->buffer[drv->bufp | 1] << 8);
-                    drv->bufp += 2;
+                    if (drv->eightbit)
+                        res = drv->buffer[drv->bufp++];
+                    else {
+                        res = drv->buffer[drv->bufp] | (drv->buffer[drv->bufp | 1] << 8);
+                        drv->bufp += 2;
+                    }
                     if (drv->bufp >= drv->sector_size) {
                         drv->sector_count_internal--;
                         if (!drv->sector_count_internal) {
@@ -1179,9 +1198,13 @@ void ata_register_store(ata_drive_t *drv, uint16_t addr, uint16_t value)
                 case 0x2a:
                 case 0xe8:
                 case 0xa0:
-                    drv->buffer[drv->bufp] = value & 0xff;
-                    drv->buffer[drv->bufp | 1] = value >> 8;
-                    drv->bufp += 2;
+                    if (drv->eightbit)
+                        drv->buffer[drv->bufp++] = value & 0xff;
+                    else {
+                        drv->buffer[drv->bufp] = value & 0xff;
+                        drv->buffer[drv->bufp | 1] = value >> 8;
+                        drv->bufp += 2;
+                    }
                     if (drv->bufp >= drv->sector_size) {
                         switch (drv->cmd) {
                             case 0x2a:
