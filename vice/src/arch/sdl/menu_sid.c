@@ -27,7 +27,9 @@
 
 #include "vice.h"
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
 #include "lib.h"
@@ -38,6 +40,9 @@
 #include "types.h"
 #include "uiactions.h"
 #include "uimenu.h"
+#ifdef HAVE_USBSID
+#include "usbsid.h"
+#endif
 
 #include "menu_sid.h"
 
@@ -380,6 +385,288 @@ static const ui_menu_entry_t us_buffsize_menu[] = {
     SDL_MENU_LIST_END
 };
 
+/* "USBSID boards" dynamic submenu
+ *
+ * Top level: one "Board N: <serial>" entry per position, 1..min(count, USBSID_MAX_BOARDS).
+ * Each position opens a radio list of detected boards (plus "none" for positions > 1).
+ * A selection rebuilds the comma separated SidUSBSIDBoards resource.
+ */
+
+/* detected boards listed per position */
+#define USBSID_SDL_LISTED_MAX   16
+/* max serial length incl. terminator */
+#define USBSID_SDL_SERIAL_LEN   64
+/* radio item value for "none" */
+#define USBSID_SDL_BOARD_NONE   0xff
+
+static ui_menu_entry_t usbsid_boards_dyn_menu[USBSID_MAX_BOARDS + 1];
+static ui_menu_entry_t usbsid_board_pos_menu[USBSID_MAX_BOARDS][USBSID_SDL_LISTED_MAX + 2];
+
+/* snapshot of detected boards, taken when the top level menu gets drawn */
+static char usbsid_board_serial[USBSID_SDL_LISTED_MAX][USBSID_SDL_SERIAL_LEN];
+static int usbsid_board_listed = 0;
+static int usbsid_board_positions = 0;
+
+/** \brief  Free strings of a dynamic menu and clear its entries
+ *
+ * \param[in,out]   menu    menu array, terminated by a NULL string
+ */
+static void usbsid_boards_entries_free(ui_menu_entry_t *menu)
+{
+    int i;
+
+    for (i = 0; menu[i].string != NULL; i++) {
+        lib_free(menu[i].string);
+        menu[i].string = NULL;
+    }
+}
+
+/** \brief  Free all strings held by the "USBSID boards" menus
+ */
+static void usbsid_boards_menu_free(void)
+{
+    int pos;
+
+    usbsid_boards_entries_free(usbsid_boards_dyn_menu);
+    for (pos = 0; pos < USBSID_MAX_BOARDS; pos++) {
+        usbsid_boards_entries_free(usbsid_board_pos_menu[pos]);
+    }
+    usbsid_board_listed = 0;
+    usbsid_board_positions = 0;
+}
+
+/** \brief  Split SidUSBSIDBoards into one serial per position
+ *
+ * An empty resource opens the first detected board, shown as position 1.
+ *
+ * \param[out]  slots   serial per position, "" when unused
+ *
+ * \return  number of positions used
+ */
+static int usbsid_boards_get_slots(char slots[USBSID_MAX_BOARDS][USBSID_SDL_SERIAL_LEN])
+{
+    const char *list = NULL;
+    size_t len = 0;
+    int n = 0;
+    int i;
+
+    for (i = 0; i < USBSID_MAX_BOARDS; i++) {
+        slots[i][0] = '\0';
+    }
+
+    if (resources_get_string("SidUSBSIDBoards", &list) == 0 && list != NULL) {
+        for (; *list != '\0' && n < USBSID_MAX_BOARDS; list++) {
+            if (*list == ',') {
+                if (len > 0) {
+                    n++;
+                    len = 0;
+                }
+            } else if (*list != ' ' && len < (USBSID_SDL_SERIAL_LEN - 1)) {
+                slots[n][len++] = *list;
+                slots[n][len] = '\0';
+            }
+        }
+        if (len > 0 && n < USBSID_MAX_BOARDS) {
+            n++;
+        }
+    }
+
+    if (n == 0 && usbsid_board_listed > 0) {
+        strcpy(slots[0], usbsid_board_serial[0]);
+        n = 1;
+    }
+    return n;
+}
+
+/** \brief  Write positions back to SidUSBSIDBoards
+ *
+ * Positions keep their order, empty positions and duplicates are left out.
+ *
+ * \param[in]   slots   serial per position
+ * \param[in]   nslots  number of positions to write
+ */
+static void usbsid_boards_set_slots(char slots[USBSID_MAX_BOARDS][USBSID_SDL_SERIAL_LEN], int nslots)
+{
+    char list[USBSID_MAX_BOARDS * USBSID_SDL_SERIAL_LEN];
+    size_t out = 0;
+    int i;
+    int j;
+
+    list[0] = '\0';
+    for (i = 0; i < nslots; i++) {
+        if (slots[i][0] == '\0') {
+            continue;
+        }
+        for (j = 0; j < i; j++) {
+            if (strcmp(slots[i], slots[j]) == 0) {
+                break;
+            }
+        }
+        if (j < i) {
+            continue;
+        }
+        out += (size_t)snprintf(list + out, sizeof(list) - out, "%s%s", (out > 0) ? "," : "", slots[i]);
+    }
+    resources_set_string("SidUSBSIDBoards", list);
+}
+
+/** \brief  Radio item callback: select a board for a position
+ *
+ * param holds (position << 8) | board, board USBSID_SDL_BOARD_NONE means "none".
+ */
+static UI_MENU_CALLBACK(usbsid_board_select_callback)
+{
+    char slots[USBSID_MAX_BOARDS][USBSID_SDL_SERIAL_LEN];
+    int value = vice_ptr_to_int(param);
+    int pos = (value >> 8) & 0xff;
+    int board = value & 0xff;
+    const char *serial = "";
+    int nslots;
+
+    if (pos >= USBSID_MAX_BOARDS) {
+        return NULL;
+    }
+    if (board != USBSID_SDL_BOARD_NONE) {
+        if (board >= usbsid_board_listed) {
+            return NULL;
+        }
+        serial = usbsid_board_serial[board];
+    }
+
+    nslots = usbsid_boards_get_slots(slots);
+
+    if (activated) {
+        /* the radio list stays on screen after this returns, leave menus intact */
+        if (strcmp(slots[pos], serial) != 0) {
+            strcpy(slots[pos], serial);
+            if (pos >= nslots) {
+                nslots = pos + 1;
+            }
+            usbsid_boards_set_slots(slots, nslots);
+        }
+    } else if (strcmp(slots[pos], serial) == 0) {
+        return sdl_menu_text_tick;
+    }
+    return NULL;
+}
+
+/** \brief  Position entry callback: keep "Board N: <serial>" label current
+ *
+ * Runs while the position list gets drawn, when no radio list (whose title
+ * is this label) is on screen.
+ */
+static UI_MENU_CALLBACK(usbsid_board_pos_callback)
+{
+    char slots[USBSID_MAX_BOARDS][USBSID_SDL_SERIAL_LEN];
+    char *label;
+    int pos;
+
+    for (pos = 0; pos < usbsid_board_positions; pos++) {
+        if (param == (ui_callback_data_t)usbsid_board_pos_menu[pos]) {
+            break;
+        }
+    }
+    if (pos < usbsid_board_positions && usbsid_boards_dyn_menu[pos].string != NULL) {
+        usbsid_boards_get_slots(slots);
+        label = lib_msprintf("Board %d: %s", pos + 1, (slots[pos][0] != '\0') ? slots[pos] : "none");
+        if (strcmp(usbsid_boards_dyn_menu[pos].string, label) != 0) {
+            lib_free(usbsid_boards_dyn_menu[pos].string);
+            usbsid_boards_dyn_menu[pos].string = label;
+        } else {
+            lib_free(label);
+        }
+    }
+    return MENU_SUBMENU_STRING;
+}
+
+/** \brief  Top level callback: rebuild the "USBSID boards" menus
+ *
+ * Dynamic submenus never get called with activated set, the menus get
+ * rebuilt each time the SID settings menu draws this entry.
+ *
+ * \return  "<count> found"
+ */
+static UI_MENU_CALLBACK(USBSIDBoards_dynmenu_callback)
+{
+    static char buf[32];
+    char slots[USBSID_MAX_BOARDS][USBSID_SDL_SERIAL_LEN];
+    int numsids[USBSID_SDL_LISTED_MAX];
+    ui_menu_entry_t *entry;
+    int count;
+    int listed;
+    int board;
+    int pos;
+    int i;
+
+    usbsid_boards_menu_free();
+
+    count = usbsid_board_count();
+    if (count < 0) {
+        count = 0;
+    }
+
+    if (count <= 1) {
+        usbsid_boards_dyn_menu[0].action   = ACTION_NONE;
+        usbsid_boards_dyn_menu[0].string   = lib_strdup("Only one board detected");
+        usbsid_boards_dyn_menu[0].type     = MENU_ENTRY_TEXT;
+        usbsid_boards_dyn_menu[0].callback = seperator_callback;
+        usbsid_boards_dyn_menu[0].data     = NULL;
+        usbsid_boards_dyn_menu[1].string   = NULL;
+    } else {
+        /* snapshot detected boards */
+        listed = 0;
+        for (board = 0; board < count && listed < USBSID_SDL_LISTED_MAX; board++) {
+            numsids[listed] = -1;
+            if (usbsid_board_info(board, usbsid_board_serial[listed],
+                                  sizeof(usbsid_board_serial[listed]), &numsids[listed]) == 0
+                && usbsid_board_serial[listed][0] != '\0') {
+                listed++;
+            }
+        }
+        usbsid_board_listed = listed;
+        usbsid_board_positions = (count < USBSID_MAX_BOARDS) ? count : USBSID_MAX_BOARDS;
+
+        usbsid_boards_get_slots(slots);
+
+        for (pos = 0; pos < usbsid_board_positions; pos++) {
+            entry = usbsid_board_pos_menu[pos];
+            i = 0;
+            for (board = 0; board < listed; board++) {
+                entry[i].action   = ACTION_NONE;
+                if (numsids[board] >= 0) {
+                    entry[i].string = lib_msprintf("%s (%d SIDs)", usbsid_board_serial[board], numsids[board]);
+                } else {
+                    entry[i].string = lib_strdup(usbsid_board_serial[board]);
+                }
+                entry[i].type     = MENU_ENTRY_RESOURCE_RADIO;
+                entry[i].callback = usbsid_board_select_callback;
+                entry[i].data     = (ui_callback_data_t)vice_int_to_ptr((pos << 8) | board);
+                i++;
+            }
+            if (pos > 0) {
+                entry[i].action   = ACTION_NONE;
+                entry[i].string   = lib_strdup("none");
+                entry[i].type     = MENU_ENTRY_RESOURCE_RADIO;
+                entry[i].callback = usbsid_board_select_callback;
+                entry[i].data     = (ui_callback_data_t)vice_int_to_ptr((pos << 8) | USBSID_SDL_BOARD_NONE);
+                i++;
+            }
+            entry[i].string = NULL;
+
+            usbsid_boards_dyn_menu[pos].action   = ACTION_NONE;
+            usbsid_boards_dyn_menu[pos].string   = lib_msprintf("Board %d: %s", pos + 1,
+                                                                (slots[pos][0] != '\0') ? slots[pos] : "none");
+            usbsid_boards_dyn_menu[pos].type     = MENU_ENTRY_DYNAMIC_SUBMENU;
+            usbsid_boards_dyn_menu[pos].callback = usbsid_board_pos_callback;
+            usbsid_boards_dyn_menu[pos].data     = (ui_callback_data_t)usbsid_board_pos_menu[pos];
+        }
+        usbsid_boards_dyn_menu[usbsid_board_positions].string = NULL;
+    }
+
+    snprintf(buf, sizeof(buf), "%s %d found", MENU_SUBMENU_STRING, count);
+    return buf;
+}
+
 # define VICE_SDL_USBSID_OPTIONS                                                                                              \
     {   .string   = "USBSID enable stereo audio mode",                                                                        \
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,                                                                               \
@@ -398,6 +685,11 @@ static const ui_menu_entry_t us_buffsize_menu[] = {
         .type     = MENU_ENTRY_SUBMENU,                                                                                       \
         .callback = submenu_radio_callback,                                                                                   \
         .data     = (ui_callback_data_t)us_diffsize_menu                                                                      \
+    },                                                                                                                        \
+    {   .string   = "USBSID boards",                                                                                          \
+        .type     = MENU_ENTRY_DYNAMIC_SUBMENU,                                                                               \
+        .callback = USBSIDBoards_dynmenu_callback,                                                                            \
+        .data     = (ui_callback_data_t)usbsid_boards_dyn_menu                                                                \
     },                                                                                                                        \
 
 
@@ -1450,5 +1742,8 @@ void uisid_menu_shutdown(void)
     if (sid_profile_menu != NULL) {
         lib_free(sid_profile_menu);
     }
+#endif
+#ifdef HAVE_USBSID
+    usbsid_boards_menu_free();
 #endif
 }

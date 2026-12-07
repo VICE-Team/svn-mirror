@@ -41,15 +41,12 @@ using namespace USBSID_NS;
   #define US_CATCH_ALL  else
 #endif
 
-static_assert(USBSID_SOCKETCONFIG_LEN == SOCKET_BUFFER_SIZE,
-  "USBSID_SOCKETCONFIG_LEN must match SOCKET_BUFFER_SIZE");
-
 /**
- * @brief: Copy src into a NULL terminated C buffer, truncating if needed.
+ * @brief Copy src into a NULL terminated C buffer, truncating if needed
  *
- * @param dst: destination buffer
- * @param len: size of dst, must be > 0
- * @param src: source string
+ * @param dst destination buffer
+ * @param len size of dst, must be > 0
+ * @param src source string
  */
 static void copy_cstr(char *dst, size_t len, const std::string &src)
 {
@@ -126,6 +123,10 @@ extern "C"
     if( p == NULL ) return;
     return ((USBSID_Class*)p)->USBSID_SetClockRate(clockrate_cycles, suspend_sids);
   };
+  void setclockrateforced_USBSID(USBSIDitf p, long clockrate_cycles, bool suspend_sids, bool force){
+    if( p == NULL ) return;
+    return ((USBSID_Class*)p)->USBSID_SetClockRate(clockrate_cycles, suspend_sids, force);
+  };
   long getclockrate_USBSID(USBSIDitf p){
     if( p == NULL ) return 0;
     return ((USBSID_Class*)p)->USBSID_GetClockRate();
@@ -159,6 +160,70 @@ extern "C"
   void togglestereo_USBSID(USBSIDitf p) {
     if( p == NULL ) return;
     return ((USBSID_Class*)p)->USBSID_ToggleStereo();
+  };
+  int getstereo_USBSID(USBSIDitf p) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetStereo();
+  };
+  int getaudiolock_USBSID(USBSIDitf p) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetAudioLock();
+  };
+  int setstereosave_USBSID(USBSIDitf p, int state, bool save) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_SetStereoSave(state, save);
+  };
+  int lockaudio_USBSID(USBSIDitf p, bool lock, bool save) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_LockAudio(lock, save);
+  };
+  int cloneset_USBSID(USBSIDitf p, int socket, int sid, uint8_t type, uint8_t variant, USBSIDcloneresult *out) {
+    if( p == NULL ) return -1;
+    USBSID_CloneResult res;
+    int rc = ((USBSID_Class*)p)->USBSID_CloneSetSidType(socket, sid, type, variant, &res);
+    if( rc == 0 && out != NULL ) {
+      out->status = res.status;
+      out->type = res.type;
+      out->variant = res.variant;
+      out->persisted = res.persisted;
+    }
+    return rc;
+  };
+  int clonesync_USBSID(USBSIDitf p, uint8_t socket_mask, uint8_t *out) {
+    if( p == NULL || out == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_CloneSync(socket_mask, out);
+  };
+  int clonecaps_USBSID(USBSIDitf p, int socket, int sid, USBSIDclonecaps *out) {
+    if( p == NULL ) return -1;
+    USBSID_CloneCaps caps;
+    int rc = ((USBSID_Class*)p)->USBSID_CloneGetCaps(socket, sid, &caps);
+    if( rc == 0 && out != NULL ) {
+      out->chip_type = caps.chip_type;
+      out->sid_types = caps.sid_types;
+      out->variants_8580 = caps.variants_8580;
+      out->variants_6581 = caps.variants_6581;
+      out->persistence = caps.persistence;
+      out->flags = caps.flags;
+      out->status = caps.status;
+      out->variants_fmopl = caps.variants_fmopl;
+    }
+    return rc;
+  };
+  int getpcbversionstring_USBSID(USBSIDitf p, char *buff, size_t len) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetPCBVersionString(buff, len);
+  };
+  int getfirmwareversionstring_USBSID(USBSIDitf p, char *buff, size_t len) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetFirmwareVersionString(buff, len);
+  };
+  int readfullconfig_USBSID(USBSIDitf p, uint8_t *cfg) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_ReadFullConfig(cfg);
+  };
+  int refreshsocketconfig_USBSID(USBSIDitf p, uint8_t *cfg) {
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_RefreshSocketConfig(cfg);
   };
   void enablesid_USBSID(USBSIDitf p) {
     if( p == NULL ) return;
@@ -221,6 +286,11 @@ extern "C"
     if( p == NULL ) return false;
     return ((USBSID_Class*)p)->USBSID_isOpen();
   }
+  bool devicelost_USBSID(USBSIDitf p) {
+    /* Callable without connection */
+    if( p == NULL ) return false;
+    return ((USBSID_Class*)p)->USBSID_IsDeviceLost();
+  }
   // int found_USBSID(USBSIDitf p) {
   //   if( p == NULL ) return -1;
   //   return ((USBSID_Class*)p)->us_Found;
@@ -232,6 +302,111 @@ extern "C"
   unsigned char readsingle_USBSID(USBSIDitf p, uint8_t reg){
     if( p == NULL ) return 0;
     return ((USBSID_Class*)p)->USBSID_SingleRead(reg);
+  };
+  int readmulti_USBSID(USBSIDitf p, const uint8_t *regs, uint8_t *out, int n){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_ReadMulti(regs, out, n);
+  };
+  int readtimeout_USBSID(USBSIDitf p, uint8_t reg, uint8_t *value, unsigned timeout_ms){
+    if( p == NULL || value == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_ReadTimeout(reg, value, timeout_ms);
+  };
+#ifdef USBSID_SID_STREAM
+  int streamstart_USBSID(USBSIDitf p, int rate_hz, uint8_t sid_mask){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_StreamStart(rate_hz, sid_mask);
+  };
+  int streamstop_USBSID(USBSIDitf p){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_StreamStop();
+  };
+  bool streamrunning_USBSID(USBSIDitf p){
+    if( p == NULL ) return false;
+    return ((USBSID_Class*)p)->USBSID_StreamRunning();
+  };
+  int streamquery_USBSID(USBSIDitf p, uint8_t *info){
+    if( p == NULL || info == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_StreamQuery(info);
+  };
+  int readcached_USBSID(USBSIDitf p, uint8_t reg){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_ReadCached(reg);
+  };
+  int getsidmemory_USBSID(USBSIDitf p, uint8_t *out){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetSidMemory(out);
+  };
+  bool getstreamstate_USBSID(USBSIDitf p, int sid, USBSIDstreamstate *state){
+    if( p == NULL || state == NULL ) return false;
+    USBSID_StreamState st;
+    if (!((USBSID_Class*)p)->USBSID_GetStreamState(sid, &st)) return false;
+    state->frames = st.frames;
+    state->tick = st.tick;
+    state->flags = st.flags;
+    state->cycles = st.cycles;
+    state->processed = st.processed;
+    return true;
+  };
+  void setstreamcallback_USBSID(USBSIDitf p, USBSIDstreamcb cb, void *user){
+    if( p == NULL ) return;
+    ((USBSID_Class*)p)->USBSID_SetStreamCallback(cb, user);
+  };
+#endif /* USBSID_SID_STREAM */
+  void setpassive_USBSID(USBSIDitf p, bool on){
+    if( p == NULL ) return;
+    ((USBSID_Class*)p)->USBSID_SetPassive(on);
+  };
+  int sendcommand_USBSID(USBSIDitf p, const unsigned char *buff, size_t len){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_SendCommand(buff, len);
+  };
+  int readresponse_USBSID(USBSIDitf p, unsigned char *buff, size_t len){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_ReadResponse(buff, len);
+  };
+  int sendconfig_USBSID(USBSIDitf p, uint8_t sub, uint8_t a, uint8_t b, uint8_t c, uint8_t d){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_SendConfig(sub, a, b, c, d);
+  };
+  int getfeatures_USBSID(USBSIDitf p){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetFeatures();
+  };
+  int getfirmwareversionint_USBSID(USBSIDitf p){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_GetFirmwareVersionInt();
+  };
+  int uploadtune_USBSID(USBSIDitf p, const uint8_t *data, size_t len, uint8_t filetype){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_UploadTune(data, len, filetype);
+  };
+  int playersetplaytime_USBSID(USBSIDitf p, uint32_t ms){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerSetPlaytime(ms);
+  };
+  int playerload_USBSID(USBSIDitf p, uint8_t subtune){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerLoad(subtune);
+  };
+  int playercommand_USBSID(USBSIDitf p, uint8_t cmd){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerCommand(cmd);
+  };
+  int playermute_USBSID(USBSIDitf p, uint8_t chip, uint8_t voice, bool mute){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerMute(chip, voice, mute);
+  };
+  long playertime_USBSID(USBSIDitf p){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerTime();
+  };
+  int playerffwd_USBSID(USBSIDitf p, bool on){
+    if( p == NULL ) return -1;
+    return ((USBSID_Class*)p)->USBSID_PlayerFfwd(on);
+  };
+  bool playermuted_USBSID(USBSIDitf p, uint8_t *state){
+    if( p == NULL || state == NULL ) return false;
+    return ((USBSID_Class*)p)->USBSID_PlayerMuted(state);
   };
   void writebuffer_USBSID(USBSIDitf p, unsigned char *buff, size_t len){
     if( p == NULL ) return;

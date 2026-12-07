@@ -47,6 +47,7 @@
 #include "sid.h"
 #include "sound.h"
 #include "types.h"
+#include "util.h"
 
 /*#define DEBUG_SIDRES*/
 
@@ -117,6 +118,7 @@ static int sid_usbsid_readmode;
 static int sid_usbsid_audiomode;
 static int sid_usbsid_buffsize;
 static int sid_usbsid_diffsize;
+static char *sid_usbsid_boards = NULL;
 #endif
 
 static int set_sid_engine(int set_engine, void *param)
@@ -506,7 +508,11 @@ static int set_sid_hardsid_right(int val, void *param)
 #ifdef HAVE_USBSID
 static int set_sid_usbsid_readmode(int val, void *param)
 {
-    sid_usbsid_readmode = (unsigned int)val;
+    if (val < 0 || val > 1) {
+        return -1;
+    }
+
+    sid_usbsid_readmode = val;
     usbsid_set_readmode(sid_usbsid_readmode);
 
     return 0;
@@ -515,7 +521,7 @@ static int set_sid_usbsid_readmode(int val, void *param)
 static int set_sid_usbsid_audiomode(int val, void *param)
 {
     sid_usbsid_audiomode = (unsigned int)val;
-    usbsid_set_audiomode(sid_usbsid_readmode);
+    usbsid_set_audiomode(sid_usbsid_audiomode);
 
     return 0;
 }
@@ -532,6 +538,18 @@ static int set_sid_usbsid_diffsize(int val, void *param)
 {
     sid_usbsid_diffsize = (unsigned int)val;
     usbsid_drv_set_diffsize(sid_usbsid_diffsize);
+
+    return 0;
+}
+
+/* Comma separated board serials, max 4, "" = first board only */
+static int set_sid_usbsid_boards(const char *val, void *param)
+{
+    if (util_string_set(&sid_usbsid_boards, val) == 0) {
+        /* Changed list: sound_flush() runs sid_init() on emulation thread,
+         * sid_sound_machine_init() -> usbsid_open() closes + opens boards */
+        sid_state_changed = 1;
+    }
 
     return 0;
 }
@@ -656,6 +674,12 @@ static const resource_int_t usbsid_resources_int[] = {
       &sid_usbsid_buffsize, set_sid_usbsid_buffsize, NULL },
     RESOURCE_INT_LIST_END
 };
+
+static const resource_string_t usbsid_resources_string[] = {
+    { "SidUSBSIDBoards", "", RES_EVENT_NO, NULL,
+      &sid_usbsid_boards, set_sid_usbsid_boards, NULL },
+    RESOURCE_STRING_LIST_END
+};
 #endif
 
 
@@ -729,6 +753,9 @@ int sid_common_resources_init(void)
     if (resources_register_int(usbsid_resources_int) < 0) {
         return -1;
     }
+    if (resources_register_string(usbsid_resources_string) < 0) {
+        return -1;
+    }
 #endif
 
     return resources_register_int(common_resources_int);
@@ -755,6 +782,21 @@ int sid_resources_init(void)
     }
 
     return sid_common_resources_init();
+}
+
+/** \brief  Free memory used by SID resources
+ *
+ * Called from sid_cmdline_options_shutdown(), which every machine with a
+ * SID calls in its machine_specific_shutdown().
+ */
+void sid_resources_shutdown(void)
+{
+#ifdef HAVE_USBSID
+    if (sid_usbsid_boards != NULL) {
+        lib_free(sid_usbsid_boards);
+        sid_usbsid_boards = NULL;
+    }
+#endif
 }
 
 /* ------------------------------------------------------------------------- */

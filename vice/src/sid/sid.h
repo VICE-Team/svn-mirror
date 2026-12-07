@@ -74,7 +74,7 @@ enum {
 #define SID_ENGINE_PARSID_NUM_SIDS          1
 
 /** \brief  Maximum number of supported SIDs for the USBSID engine */
-#define SID_ENGINE_USBSID_NUM_SIDS          4
+#define SID_ENGINE_USBSID_NUM_SIDS          8
 
 enum {
     SID_RESID_SAMPLING_FAST = 0,

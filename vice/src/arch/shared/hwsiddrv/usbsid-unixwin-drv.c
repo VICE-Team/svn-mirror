@@ -148,4 +148,21 @@ void usbsid_drv_state_write(int chipno, struct sid_us_snapshot_state_s *sid_stat
     }
 }
 
+/* Board queries work with device closed, UIs list boards before open */
+int usbsid_drv_board_count(void)
+{
+    return us_board_count();
+}
+
+int usbsid_drv_board_info(int idx, char *serial, size_t len, int *numsids)
+{
+    return us_board_info(idx, serial, len, numsids);
+}
+
+/* 1 if SidUSBSIDBoards differs from list of last open attempt */
+int usbsid_drv_reopen_needed(void)
+{
+    return us_device_list_changed();
+}
+
 #endif /* HAVE_USBSID */

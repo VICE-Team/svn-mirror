@@ -30,6 +30,7 @@
 
 int sid_resources_init(void);
 int sid_common_resources_init(void);
+void sid_resources_shutdown(void);
 
 int sid_set_sid2_address(int val, void *param);
 int sid_set_sid3_address(int val, void *param);

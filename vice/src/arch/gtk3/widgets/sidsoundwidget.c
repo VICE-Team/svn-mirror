@@ -51,6 +51,7 @@
  * $VICERES SidUSBSIDAudioMode          all
  * $VICERES SidUSBSIDDiffSize           all
  * $VICERES SidUSBSIDBufferSize         all
+ * $VICERES SidUSBSIDBoards             all
  *
  * $VICERES Sid2AddressStart            all
  * $VICERES Sid3AddressStart            all
@@ -76,6 +77,7 @@
 #include "vice.h"
 #include <gtk/gtk.h>
 #include <math.h>
+#include <string.h>
 
 #include "machine.h"
 #include "mixerwidget.h"
@@ -84,6 +86,9 @@
 #include "sidenginemodelwidget.h"
 #include "sound.h"
 #include "unicodehelpers.h"
+#ifdef HAVE_USBSID
+#include "usbsid.h"
+#endif
 #include "vsidmixerwidget.h"
 #include "vice_gtk3.h"
 
@@ -318,6 +323,40 @@ static GtkWidget *us_switches;
 static GtkWidget *us_diffsizes;
 /** \brief  USBSID buffsizes radio buttons */
 static GtkWidget *us_buffsizes;
+/** \brief  USBSID boards grid (board order selection) */
+static GtkWidget *us_boards;
+/** \brief  USBSID board combo boxes, one per board row */
+static GtkWidget *us_board_combos[USBSID_MAX_BOARDS];
+/** \brief  Number of valid entries in us_board_combos */
+static int us_board_rows = 0;
+/** \brief  Guard flag: ignore combo signals while filling the combos */
+static gboolean us_boards_updating = FALSE;
+
+/** \brief  Update sensitivity of the USBSID widgets for a SID engine
+ *
+ * Also used as engine/model callback when no emulated SID engine is
+ * compiled in.
+ *
+ * \param[in]   engine  SID engine ID
+ * \param[in]   model   SID model ID (unused)
+ */
+static void us_engine_model_changed_callback(int engine, int model)
+{
+    gboolean is_usbsid = (engine == SID_ENGINE_USBSID);
+
+    if (us_switches != NULL) {
+        gtk_widget_set_sensitive(us_switches, is_usbsid);
+    }
+    if (us_diffsizes != NULL) {
+        gtk_widget_set_sensitive(us_diffsizes, is_usbsid);
+    }
+    if (us_buffsizes != NULL) {
+        gtk_widget_set_sensitive(us_buffsizes, is_usbsid);
+    }
+    if (us_boards != NULL) {
+        gtk_widget_set_sensitive(us_boards, is_usbsid);
+    }
+}
 #endif
 
 #if defined(HAVE_FASTSID) || defined(HAVE_RESID) || defined(HAVE_RESID_DTV) || defined(HAVE_RESIDFP)
@@ -554,6 +593,10 @@ static void engine_model_changed_callback(int engine, int model)
     if (machine_class == VICE_MACHINE_VSID) {
         vsid_mixer_widget_update();
     }
+
+#ifdef HAVE_USBSID
+    us_engine_model_changed_callback(engine, model);
+#endif
 }
 #endif
 
@@ -682,6 +725,170 @@ static GtkWidget *create_us_buffsizes_widget(void)
 
     gtk_grid_attach(GTK_GRID(grid), label, 0, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), group, 0, 1, 1, 1);
+    gtk_widget_show_all(grid);
+    return grid;
+}
+
+/** \brief  Rebuild the "SidUSBSIDBoards" resource from the board combos
+ *
+ * Collects the serials selected in rows Board 1..N in order, skips "none"
+ * entries and duplicate serials, and stores the comma separated list.
+ */
+static void us_boards_update_resource(void)
+{
+    const char *serials[USBSID_MAX_BOARDS];
+    GString    *list;
+    int         count = 0;
+    int         row;
+
+    list = g_string_new(NULL);
+    for (row = 0; row < us_board_rows; row++) {
+        const char *id;
+        gboolean    dup = FALSE;
+        int         i;
+
+        id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(us_board_combos[row]));
+        if (id == NULL || *id == '\0') {
+            continue;   /* "none" */
+        }
+        for (i = 0; i < count; i++) {
+            if (strcmp(serials[i], id) == 0) {
+                dup = TRUE;
+                break;
+            }
+        }
+        if (dup) {
+            continue;
+        }
+        if (count > 0) {
+            g_string_append_c(list, ',');
+        }
+        g_string_append(list, id);
+        serials[count++] = id;
+    }
+    resources_set_string("SidUSBSIDBoards", list->str);
+    g_string_free(list, TRUE);
+}
+
+/** \brief  Handler for the 'changed' event of a USBSID board combo
+ *
+ * \param[in]   combo   combo box (unused)
+ * \param[in]   data    extra event data (unused)
+ */
+static void on_us_board_changed(GtkComboBox *combo, gpointer data)
+{
+    if (!us_boards_updating) {
+        us_boards_update_resource();
+    }
+}
+
+/** \brief  Create widget to select the USBSID boards and their order
+ *
+ * One row per detected board (at most USBSID_MAX_BOARDS), each row holds a
+ * combo box with the detected serials. Rows after the first also offer
+ * "none". A serial in "SidUSBSIDBoards" that is not detected is added to
+ * its row as "<serial> (not connected)".
+ *
+ * \return  GtkGrid
+ */
+static GtkWidget *create_us_boards_widget(void)
+{
+    GtkWidget  *grid;
+    GtkWidget  *label;
+    const char *current = NULL;
+    char      **tokens;
+    char        serials[USBSID_MAX_BOARDS][64];
+    int         numsids[USBSID_MAX_BOARDS];
+    int         detected;
+    int         ntokens;
+    int         row;
+    int         i;
+
+    grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+
+    label = label_helper("<b>USBSID boards</b>");
+    gtk_grid_attach(GTK_GRID(grid), label, 0, 0, 2, 1);
+
+    detected = 0;
+    for (i = 0; i < usbsid_board_count() && detected < USBSID_MAX_BOARDS; i++) {
+        if (usbsid_board_info(i,
+                              serials[detected],
+                              sizeof serials[detected],
+                              &numsids[detected]) == 0) {
+            detected++;
+        }
+    }
+
+    if (resources_get_string("SidUSBSIDBoards", &current) < 0 || current == NULL) {
+        current = "";
+    }
+    tokens = g_strsplit(current, ",", USBSID_MAX_BOARDS + 1);
+    ntokens = (int)g_strv_length(tokens);
+
+    us_boards_updating = TRUE;
+    us_board_rows = detected;
+    for (row = 0; row < detected; row++) {
+        GtkWidget  *row_label;
+        GtkWidget  *combo;
+        char       *text;
+        const char *wanted = NULL;
+        gboolean    found = FALSE;
+
+        text = g_strdup_printf("Board %d", row + 1);
+        row_label = gtk_label_new(text);
+        g_free(text);
+        gtk_widget_set_halign(row_label, GTK_ALIGN_START);
+        gtk_widget_set_margin_start(row_label, 16);
+
+        combo = gtk_combo_box_text_new();
+        if (row > 0) {
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), "", "none");
+        }
+        for (i = 0; i < detected; i++) {
+            if (numsids[i] >= 0) {
+                text = g_strdup_printf("%s (%d SIDs)", serials[i], numsids[i]);
+            } else {
+                text = g_strdup(serials[i]);
+            }
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), serials[i], text);
+            g_free(text);
+        }
+
+        if (row < ntokens) {
+            wanted = g_strstrip(tokens[row]);
+            if (*wanted == '\0') {
+                wanted = NULL;
+            }
+        }
+        if (wanted != NULL) {
+            for (i = 0; i < detected; i++) {
+                if (strcmp(serials[i], wanted) == 0) {
+                    found = TRUE;
+                    break;
+                }
+            }
+            if (!found) {
+                text = g_strdup_printf("%s (not connected)", wanted);
+                gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), wanted, text);
+                g_free(text);
+            }
+            gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo), wanted);
+        } else {
+            /* row 1 without serial: first detected board, other rows: "none" */
+            gtk_combo_box_set_active(GTK_COMBO_BOX(combo), 0);
+        }
+
+        g_signal_connect(combo, "changed", G_CALLBACK(on_us_board_changed), NULL);
+        us_board_combos[row] = combo;
+
+        gtk_grid_attach(GTK_GRID(grid), row_label, 0, row + 1, 1, 1);
+        gtk_grid_attach(GTK_GRID(grid), combo,     1, row + 1, 1, 1);
+    }
+    us_boards_updating = FALSE;
+    g_strfreev(tokens);
+
     gtk_widget_show_all(grid);
     return grid;
 }
@@ -1104,6 +1311,8 @@ GtkWidget *sid_sound_widget_create(void)
     engine = sid_engine_model_widget_create();
 #if defined(HAVE_FASTSID) || defined(HAVE_RESID) || defined(HAVE_RESID_DTV) || defined(HAVE_RESIDFP)
     sid_engine_model_widget_set_callback(engine_model_changed_callback);
+#elif defined(HAVE_USBSID)
+    sid_engine_model_widget_set_callback(us_engine_model_changed_callback);
 #endif
     gtk_grid_attach(GTK_GRID(grid), engine, 0, row, 1, 1);
 
@@ -1246,6 +1455,16 @@ GtkWidget *sid_sound_widget_create(void)
     gtk_widget_set_sensitive(us_switches, current_engine == SID_ENGINE_USBSID);
     gtk_widget_set_sensitive(us_diffsizes, current_engine == SID_ENGINE_USBSID);
     gtk_widget_set_sensitive(us_buffsizes, current_engine == SID_ENGINE_USBSID);
+
+    us_boards = create_us_boards_widget();
+    gtk_widget_set_margin_top(us_boards, 16);
+    gtk_grid_attach(GTK_GRID(grid), us_boards, 0, row + 6, 3, 1);
+    gtk_widget_set_sensitive(us_boards, current_engine == SID_ENGINE_USBSID);
+    /* only shown with more than one board, hidden from show_all() below */
+    gtk_widget_set_no_show_all(us_boards, TRUE);
+    if (usbsid_board_count() <= 1) {
+        gtk_widget_hide(us_boards);
+    }
 #endif
 
 #if defined(HAVE_FASTSID) || defined(HAVE_RESID) || defined(HAVE_RESID_DTV) || defined(HAVE_RESIDFP)
