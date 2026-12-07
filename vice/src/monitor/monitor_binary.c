@@ -491,6 +491,7 @@ static void monitor_binary_response_register_info(uint32_t request_id, MEMSPACE 
     monitor_binary_response(response_size, e_MON_RESPONSE_REGISTER_INFO, e_MON_ERR_OK, request_id, response);
 
     lib_free(response);
+    lib_free(regs);
 }
 
 /*! \internal \brief called when the monitor is opened */
@@ -1232,6 +1233,7 @@ static void monitor_binary_process_registers_available(binary_command_t *command
 
     lib_free(response);
     lib_free(item_sizes);
+    lib_free(regs);
 }
 
 static void monitor_binary_screenshot_line_data(screenshot_t *screenshot, uint8_t *data,
