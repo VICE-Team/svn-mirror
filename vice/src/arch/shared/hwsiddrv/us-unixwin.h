@@ -30,10 +30,14 @@
 #ifndef VICE_US_UNIXWIN_H
 #define VICE_US_UNIXWIN_H
 
+#include <stddef.h>
+
 #include "sid-snapshot.h"
 #include "types.h"
 
-#define US_MAXSID 4
+#ifndef US_MAXSID
+#define US_MAXSID 8  /* Keep in sync with usbsid.h */
+#endif
 
 int us_device_open(void);
 
@@ -43,7 +47,7 @@ void us_device_reset(bool us_reset);
 
 int us_device_read(uint16_t addr, int chipno);
 
-CLOCK us_delay(void);
+CLOCK us_delay(int board);
 
 void us_device_store(uint16_t addr, uint8_t val, int chipno);
 
@@ -64,5 +68,11 @@ void us_set_diffsize(int val);
 void us_device_state_read(int chipno, struct sid_us_snapshot_state_s *sid_state);
 
 void us_device_state_write(int chipno, struct sid_us_snapshot_state_s *sid_state);
+
+int us_board_count(void);
+
+int us_board_info(int idx, char *serial, size_t len, int *numsids);
+
+int us_device_list_changed(void);
 
 #endif /* VICE_US_UNIXWIN_H */

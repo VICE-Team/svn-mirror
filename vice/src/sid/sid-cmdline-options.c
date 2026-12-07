@@ -151,33 +151,6 @@ static const struct engine_s engine_match[] = {
     { NULL, -1 }
 };
 
-#ifdef HAVE_USBSID
-int us_setparam(const char *param, void *extra_param)
-{
-    if ((!strcmp(((char *)extra_param), "rw")) && (strlen(param) >= 1)) {
-        int r = atoi(param);
-        resources_set_int("SidUSBSIDReadMode", r);
-        usbsid_set_readmode(r);
-    }
-    if ((!strcmp(((char *)extra_param), "audio")) && (strlen(param) >= 1)) {
-        int a = atoi(param);
-        resources_set_int("SidUSBSIDAudioMode", a);
-        usbsid_set_audiomode(a);
-    }
-    if ((!strcmp(((char *)extra_param), "diff")) && (strlen(param) >= 1)) {
-        int d = atoi(param);
-        resources_set_int("SidUSBSIDDiffSize", d);
-        usbsid_set_diffsize(d);
-    }
-    if ((!strcmp(((char *)extra_param), "buff")) && (strlen(param) >= 1)) {
-        int b = atoi(param);
-        resources_set_int("SidUSBSIDBufferSize", b);
-        usbsid_set_buffsize(b);
-    }
-    return 0;
-}
-#endif
-
 int sid_common_set_engine_model(const char *param, void *extra_param)
 {
     int engine;
@@ -321,6 +294,9 @@ static const cmdline_option_t usbsid_cmdline_options[] =
     { "-usbuffsize", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS,
       NULL, NULL, "SidUSBSIDBufferSize", NULL,
       "<number divisable by 8>", "Set USBSID-Pico write buffer size (default: 8192)" },
+    { "-usbsidboards", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS,
+      NULL, NULL, "SidUSBSIDBoards", NULL,
+      "<serial,serial,...>", "Open these USBSID-Pico boards in this order, max 4 (default: first board only)" },
     CMDLINE_LIST_END
 };
 #endif
@@ -770,6 +746,8 @@ int sid_cmdline_options_init(int sid_type)
 
 void sid_cmdline_options_shutdown(void)
 {
+    sid_resources_shutdown();
+
     /* sidengine_cmdline_options[0].description */
     if (sid_return) {
         lib_free(sid_return);

@@ -13104,10 +13104,13 @@ Boolean specifying whether to use the old 2200pf capacitors for 6581.
 
 @vindex SidUSBSIDReadMode
 @item SidUSBSIDReadMode
-Boolean specifying whether to enable USBSID-Pico read mode. When enabled, this
-mode allows for reading from SID registers that provides a means to configure an
-FPGASID that is seated on USBSID-Pico. This mode is not suited for regular audio
-use as it disables cycle exact writing & digiplay.
+Boolean specifying whether to enable USBSID-Pico read mode. When enabled, every
+read is a synchronous read of the SID, which provides a means to configure a SID
+clone (e.g. FPGASID, SIDKick-pico) seated on USBSID-Pico. This mode is not suited
+for regular audio use as it disables cycle exact writing & digiplay. On firmware
+v0.8.1+ (batch read), code that runs from SID space (e.g. the SIDKick-pico config tool loader)
+is read one loop iteration per USB round trip. When disabled, reads return the last
+written value.
 Default is (@code{SidUSBSIDReadMode=0}) for off, (@code{SidUSBSIDReadMode=1}) for on.
 
 @vindex SidUSBSIDAudioMode
@@ -13132,6 +13135,14 @@ SID writes to USBSID-Pico (must be a number divisable by 8), this allows for som
 tuning on slower systems.
 In most cases the default value of 8192 bytes is the right setting for best audio quality.
 (@code{SidUSBSIDBufferSize=512-16384}).
+@vindex SidUSBSIDBoards
+@item SidUSBSIDBoards
+String specifying a comma separated list of USBSID-Pico serial numbers, to use several boards at once.
+Boards are opened in the order listed, up to 4 boards. When empty (default), only the first board found is used.
+SIDs are numbered board by board (the SIDs of the first board come first), up to 8 SIDs in total.
+Boards are not clock locked to each other.
+Default is empty (@code{SidUSBSIDBoards=}), which uses only the first board found.
+
 
 @end table
 
@@ -13425,9 +13436,10 @@ Enable/disable old 6581 2200pf capacitors.
 
 @findex -usreadmode
 @item -usreadmode <0 or 1>
-Enable USBSID-Pico read mode. When enabled, this mode allows for reading from SID
- registers that provides a means to configure an FPGASID that is seated on USBSID-Pico.
- This mode is not suited for regular audio use as it disables cycle exact writing & digiplay.
+Enable USBSID-Pico read mode. When enabled, every read is a synchronous read of the SID,
+ for configuring a SID clone seated on USBSID-Pico; this disables cycle exact writing &
+ digiplay. On firmware v0.8.1+ (batch read), code that runs from SID space (e.g. the SIDKick-pico
+ config tool loader) is read one loop iteration per USB round trip.
   Default is (@code{SidUSBSIDReadMode=0}) for off, (@code{SidUSBSIDReadMode=1}) for on.
 
 @findex -usaudiomode
@@ -13451,6 +13463,13 @@ Specifies the size in bytes to use as ringbuffer to store temporary data when se
  SID writes to USBSID-Pico, this allows for some audio quality tuning on slower systems.
  In most cases the default value of 8192 bytes is the right setting for best audio quality.
   (@code{SidUSBSIDBufferSize=512-16384}).
+@findex -usbsidboards
+@item -usbsidboards <serial,serial,...>
+Set the USBSID-Pico serial numbers to open, comma separated (@code{SidUSBSIDBoards}).
+Boards are opened in the order listed, up to 4 boards. SIDs are numbered board by board, up to 8 SIDs in total.
+Boards are not clock locked to each other.
+  Default is empty (@code{SidUSBSIDBoards=}), which uses only the first board found.
+
 
 @end table
 
