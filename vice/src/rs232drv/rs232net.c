@@ -95,6 +95,7 @@ typedef struct rs232net {
                     because of a previous error. This prevents the error
                     log from being flooded with error messages. */
     int useip232; /*!< 1 to use the ip232 protocol for tcpser */
+    int ip232_pending; /*!< received IP232MAGIC, awaiting next byte */
     int dcd_in;   /*!< ip232 status of DCD line */
     int ri_in;    /*!< ip232 status of RI line */
     int dtr_out;  /*!< ip232 status of DTR line */
@@ -167,6 +168,7 @@ int rs232net_open(int device)
 
         fds[i].inuse = 1;
         fds[i].useip232 = rs232_useip232[device];
+        fds[i].ip232_pending = 0;
 
         index = i;
 
@@ -320,19 +322,23 @@ int rs232net_getc(int fd, uint8_t * b)
 tryagain:
 
     ret = _rs232net_getc(fd, b);
+    if (ret < 1) {
+        return ret;
+    }
 
     if (fds[fd].useip232) {
-        if (*b == IP232MAGIC) {
-            if ((ret = _rs232net_getc(fd, b)) < 1) {
-                return ret;
-            }
-            if (*b == IP232MAGIC) {
-                /* literal 0xff */
-            } else {
+        if (fds[fd].ip232_pending) {
+            fds[fd].ip232_pending = 0;
+            if (*b != IP232MAGIC) {
                 fds[fd].dcd_in = (*b & IP232DCDMASK) == IP232DCDHI ? 1 : 0;
                 fds[fd].ri_in = (*b & IP232RIMASK) == IP232RIHI ? 1 : 0;
                 goto tryagain;
             }
+            /* literal 0xff */
+        } else if (*b == IP232MAGIC) {
+            /* TCP may deliver the second byte on a later poll. */
+            fds[fd].ip232_pending = 1;
+            goto tryagain;
         }
     }
 
