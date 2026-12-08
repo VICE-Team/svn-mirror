@@ -36,6 +36,7 @@
 #include "petrom.h"
 #include "pets.h"
 #include "resources.h"
+#include "util.h"
 #include "uiapi.h"
 #include "vsync.h"
 
@@ -401,7 +402,7 @@ int pet_set_model(const char *model_name, void *extra)
 
     i = 0;
     while (pet_table[i].model) {
-        if (!strcasecmp(pet_table[i].model, model_name)) {
+        if (!util_strcasecmp(pet_table[i].model, model_name)) {
             petmodel_set(i);
             return 0;
         }
