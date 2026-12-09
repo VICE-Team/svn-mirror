@@ -105,6 +105,7 @@ static struct console_private_s {
     /* Widgets belong to the GTK thread, no lock needed for access. */
     GtkWidget *window;
     GtkWidget *term;
+    GtkIMContext *im;   /**< input method: text made from several key presses */
 
     /* This lock protects all members below - both UI and VICE threads access. */
     pthread_mutex_t lock;
@@ -826,6 +827,52 @@ static gboolean cmd_plus_key_pressed(char **input_buffer, guint keyval, GtkWidge
 }
 #endif
 
+/** \brief  Handler for the 'commit' event of the input method
+ *
+ * Text the input method made from key presses that on_term_key_event()
+ * doesn't handle itself: Alt+numpad codes, AltGr combinations and keyboard
+ * remappers on Windows, compose sequences elsewhere. The monitor reads
+ * Latin-1, so other characters (e.g. the Euro sign) are dropped.
+ *
+ * \param[in]   im          input method context
+ * \param[in]   text        UTF-8 text
+ * \param[in]   user_data   extra event data (unused)
+ */
+static void on_im_commit(GtkIMContext *im, gchar *text, gpointer user_data)
+{
+    const gchar *p;
+
+    pthread_mutex_lock(&fixed.lock);
+    for (p = text; *p != '\0'; p = g_utf8_next_char(p)) {
+        gunichar c = g_utf8_get_char_validated(p, -1);
+
+        if (c == (gunichar)-1 || c == (gunichar)-2) {
+            break;
+        }
+        if (c >= 32 && c <= 255 && c != 127) {
+            fixed.input_buffer = append_char_to_input_buffer(fixed.input_buffer, (char)c);
+        }
+    }
+    pthread_mutex_unlock(&fixed.lock);
+}
+
+/** \brief  Let the input method see a key event the monitor didn't use
+ *
+ * \param[in]   event   key press or release
+ *
+ * \return  \c TRUE if the input method took it
+ */
+static gboolean im_filter_key_event(GdkEventKey *event)
+{
+    if (fixed.im == NULL) {
+        return FALSE;
+    }
+    if (gtk_widget_get_window(fixed.term) != NULL) {
+        gtk_im_context_set_client_window(fixed.im, gtk_widget_get_window(fixed.term));
+    }
+    return gtk_im_context_filter_keypress(fixed.im, event);
+}
+
 /** \brief  Handler for key press and release events of the VTE terminal
  *
  * \param[in]   widget      VTE terminal
@@ -851,6 +898,13 @@ static gboolean on_term_key_event(GtkWidget   *widget,
     if (event->type == GDK_KEY_PRESS) {
         /*printf("keyval: %04x state:%04x\n", event->keyval, state);fflush(stdout);*/
 #ifdef WINDOWS_COMPILE
+        /* Alt + keypad digits is a Windows character code (e.g. Alt+126 =
+           "~"): leave the keys alone, Windows sends the character to the
+           input method when Alt is released */
+        if ((state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) == GDK_MOD1_MASK &&
+            event->keyval >= GDK_KEY_KP_Space && event->keyval <= GDK_KEY_KP_9) {
+            goto done;
+        }
         /* extra check for ALT-GR */
         if ((state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) == (GDK_CONTROL_MASK | GDK_MOD1_MASK)) {
             retval = plain_key_pressed(&fixed.input_buffer, event->keyval);
@@ -874,6 +928,11 @@ static gboolean on_term_key_event(GtkWidget   *widget,
 done:
     pthread_mutex_unlock(&fixed.lock);
 
+    /* anything not used above may still be text the input method makes
+       from several key presses (outside the lock: it commits right away) */
+    if (!retval) {
+        retval = im_filter_key_event(event);
+    }
     return retval;
 }
 
@@ -1536,6 +1595,17 @@ static gboolean uimon_window_open_impl(gpointer user_data)
         }
 
         fixed.term = vte_terminal_new();
+
+        /* our own input method: on Windows only the "ime" one passes on the
+           text Windows makes from several key presses (Alt+numpad codes,
+           AltGr combinations, keyboard remappers) - GTK otherwise picks it
+           only for East Asian keyboard layouts */
+        fixed.im = gtk_im_multicontext_new();
+#ifdef WINDOWS_COMPILE
+        gtk_im_multicontext_set_context_id(GTK_IM_MULTICONTEXT(fixed.im), "ime");
+#endif
+        g_signal_connect_unlocked(G_OBJECT(fixed.im), "commit",
+                                  G_CALLBACK(on_im_commit), NULL);
         vte_terminal_set_scrollback_lines (VTE_TERMINAL(fixed.term), sblines);
         vte_terminal_set_scroll_on_output (VTE_TERMINAL(fixed.term), TRUE);
 
