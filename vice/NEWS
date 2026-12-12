@@ -22,6 +22,290 @@ In case the emulator fails to start because of missing files, typically ROMs,
 please contact the package maintainer(s) of your distribution on how to fix
 this.
 
+* Changes in Vice 3.11
+======================
+
+This release finally brings the game controller dialog/settings ui - try it!
+
+We have also prepared various mapping files for some common controllers for
+you to use - find them in data/joymaps
+
+If you create a mapping file for a controller we do not support yet, please
+send that mapping file to us, so we can include it (have a look at the manual
+for some hints on how a good default mapping looks like)
+
+WE ARE LOOKING FOR WINDOWS AND MACOS DEVELOPERS WHO WANT TO HELP IMPLEMENTING
+AND FIXING (NOT ONLY) GAMECONTROLLER RELATED ISSUES - PLEASE GET IN TOUCH!
+
+
+** general
+----------
+
+* reSIDfp is back in VICE (now using libresidfp from Leandros repository)
+* SID: increase number of max. SIDs to 10, fix audio output when more than 4 SIDs
+  were enabled
+* SID: when using extra SIDs, support different SID model for each SID.
+* SID: various USBSID fixes/updates
+* info on the snapshot contents is now extracted from the source, so at least he
+  structs itself should be up to date now
+* disconnect the pot lines for a tenth of a second when changing the control port
+  device
+* improve POT glitch emulation. Only glitch when an existing port that is not
+  'open' was selected (or deselected)
+* added support for the V8 userport joystick adapter
+* added 'digital' mouse (1350 style)
+* use a dedicated resource 'JoysticksAreSwapped' for swapping joystick ports,
+  instead of actually swapping the related resources.
+* cartridges: resurrect SFX Sound Expander piano keyboard emulation
+* cartridges: fill cartridge data array with 0xff before attach
+* cartridges: fix collision detection for cartridge io, including proper
+  priorities
+* drives: refactor the drive-idle logic, all modes work as intended again, the
+  old 'no idle' logic is now called 'frame idle', 'no idle' really executes
+  main cpu and drive(s) cycle by cycle.
+* drives: when more than one drive is enabled, execute them instruction by
+  instruction round robin, so drive to drive communication can work
+* drives: fix clock resetting
+* drives: fix (re)loading drive ROM at runtime
+* 1541: take VIA1 DDRB into account, and make inactive input high by default.
+* 1571: only PA7 (byte ready) and PA0 (track 0 sensor) are driven from outside;
+  PA1-PA6 read high whenever they are inputs.
+* 1520: add extra "paper" at the top for programs that rewind more than
+  expected ("Biorhythm")
+* autostart: various fixes and cleanups. Will fall back on using TDE when
+  traps can not be enabled, eg with a custom kernal.
+* autostart: No resources are touched when 'use tde at autostart' is not enabled
+* autostart: added command line option -keybuf-after-load to indicate that the
+  keyboard buffer (if given on command line) should be filled after autostart/
+  autoload (default is before).
+* VDC: Don't crash with R0 = 0. Update screen geometry if R0 changes.
+* updated B700 chargen ROM
+* tapecart: fix LED_ON/LED_OFF commands
+* fixed IP232 parser
+* various snapshot related fixes
+
+
+** Buildsystem fixes
+--------------------
+
+* added a --enable-sanitizer option to configure
+
+
+** CBM2 fixes
+-------------
+
+* updated chargen rom to last revision
+
+
+** C64 fixes
+------------
+
+* added support for Digicom/Baycom Packet Radio Modem Emulation
+* add support for the 'Magic Desk Plus' cartridge
+* MAX Machine memory mapping quirks fixed
+
+
+** VIC20 fixes
+--------------
+
+* added VIC20 UK keymaps
+* return the correct data when multiple carts are attached but only one returns
+  a value
+* VIC: do not get stuck with interlacing on when switching from NTSC to PAL
+
+
+** PET fixes
+------------
+
+* PET 8032: use editor rom edit-4-80-b-50Hz.901474-04.bin. The one with "-04_"
+  that we used previously was not an original editor rom. This was visible
+  because in text mode there was just a single scan line between character
+  lines, rather than two.
+* Added a PetSpeed dongle. Note that the compiler doesn't like the advanced
+  DOS version we have in the 8x50 drives (the added drive number in the disk
+  status messages probably confuses it).
+* improve the HRE memory banking register $E888. Before it just recognized
+  the 2 "magic" values that were written to it by the ROM code. Now it now
+  looks at the actual bits you write to it, and sets /ram ON, /ram sel 9 and
+  /ram sel A accordingly.
+* PET 8296: fix some memory mapping bugs: Catching writes to FFF0 broke
+  sometimes. Changing the FFF0 "I/O Peek Through" bit was sometimes not
+  detected.
+* fixed the monitor's view in "bank cpu" when there is *no* I/O mapped when
+  /ramON, /ramsel9 and /ramselA are all 0 (active) and the IOPEEK bit is 0. It
+  should see RAM.
+* PET 8x96: Fix stores to $FFF0. Stores to $FFF0 were not always properly
+  rememembered, so that a next store could look like "nothing changed" when
+  this was incorrect.
+* PET: make kernal 1 patch page ($EFxx) visible in the monitor.
+* PET: Patch the "kernal 1 IEEE patch".
+
+
+** VSID fixes
+-------------
+
+* add support of the 'websid' extension to the psid format
+* Fix: when .sid files where passed on the command line, STOP/START did not
+  work correctly
+
+
+** CIA fixes
+------------
+
+* fix slight slowness (50-100ppm) of the TOD
+* fix huge IRQ delay if TOD or shift register IRQs fired in the same
+  cycle as a timer
+* SDR IRC fix
+* Fix, sometimes a FLAG, CNT or SP interrupt could be lost.
+
+
+** TED fixes
+------------
+
+* subtract alarm offset only once for a wrapping timer
+* TED register 0x1a has two bits, not just one.
+* fix masking of unused bits in register 0x10 and 0x14
+
+
+** VIC-II fixes
+---------------
+
+* fixed multicolor sprite split timing on 8565 (Fixes "The X-File" by Chorus)
+
+
+** VIA fixes
+------------
+
+* fixed side-effect free looking at VIA I/O ports (for the monitor)
+* fixed snapshots
+
+
+** vdrive fixes
+---------------
+
+* check for illegal track/sector in B-A/B-F commands
+* actually ignore T-WA, T-WD and T-WB (and report OK) instead of erroring out
+* refuse REL files with record length 0 in directory
+* add bounds checks to guard against invalid (super) side sectors
+* report errors in drive status when they occur while accessing a REL file
+* report error in drive status when opening a sequential file fails
+* report "illegal track or sector" when reading a sector outside of the image
+  instead of "not ready" or generic failure
+
+
+** fsdevice fixes
+-----------------
+
+* take M-R reply length from vdrive instead of command to handle special cases
+* make the fake BAM actually work
+* check track/sector for validity in fake BAM B-A/B-F
+* do not try to use closed files or tape images as REL files
+* reject CD/MD/RD without name because they would crash or remove the current
+  directory
+* call scratch on the host file name instead of the shortened one
+* do not allow reading a REL file as linear by using the wrong file type in
+  OPEN
+
+
+** Monitor fixes
+----------------
+
+* added a new framework that allows direct access to any cartridge memory,
+  currently supported are: Easy Flash, Retro Replay, MMC Replay, GEORAM, REU
+* fixed checkpoints printing the cycle count from wrong memspace
+* fixed checkpoints on non default device
+* fixed checkpoints (sometimes) getting wrong pc in conditionals
+* set default memspace to the memspace of the checkpoint before executing the
+  command attached to it
+* added commands for direct matrix injection of keyboard and joystick inputs
+
+
+** c1541 fixes
+--------------
+
+* check for looped directories in extract command
+* don't abort 'extract' command on a cyclic file, extract remaining files
+  instead
+* abort bcopy/bpoke/chain when they encounter an illegal track/sector error
+* do not terminate the directory scan if the link sector is 0
+* for geosextract, don't convert destination filename (it is already ascii)
+* look up the CBM file type of a GEOS file in the directory before extracting
+  it (it is not limited to USR)
+* add 'geoslist' command
+* add 'geosdelete' command to delete GEOS files
+* correctly check for EOF in -geoswrite, don't always write the full (first)
+  data block
+* write the correct number of bytes when the first block of a GEOS file is
+  already the last (which can happen in GEOS PRG files)
+
+
+** petcat fixes
+---------------
+
+* added support for MDBASIC
+* added support for CBM2 variant of BASIC v4
+* remove special case handling for directories
+* fixed -skip option
+* improve handling of some literals that normally don't occur in a BASIC
+  program when detokenizing.
+* Emit control codes for spaces right after the line number, which would
+  otherwise be removed by the parser when tokenizing again.
+* handle multiple spaces at the end of a line (output them as control codes)
+* handle keywords as literal strings in the basic text when detokenizing, omit
+  the first letter of the keyword as control code, so re-tokenizing will
+  produce a literal string again.
+* output all invalid codes outside quotes as control codes
+
+
+** GTK3 fixes
+-------------
+
+* Added joystick mapping dialog/settings
+* poll the controller input even in pause mode, this allows to 'unpause' via
+  menu action mapped to a controller button
+* POTs can be mapped to controllers or mouse
+* various stability fixes
+* improved/fixed behaviour when monitor opens and/or monitor is closed
+* respect event/snapshot directory in snapshot load/save dialogs
+
+
+** SDL fixes
+------------
+
+* some rework of the joystick mapping UI. Buttons/Mappings are now always shown
+  completely and the naming does not change per selected controller
+  Fixed Paddles, added 'paddles from controller' option, added 'load/save
+  mapping' items.
+* The SDL2 menu (and monitor) on machines with CRTC (PET and CBM-II) now look
+  at the actual canvas size to determine the size and position of where to draw
+  their text. This means that for example the 8032 in lowercase mode has more
+  text lines available than a 4032 in uppercase. A CBM-II 720 with its taller
+  characters has even more vertical space and it is used now.
+
+
+** Windows fixes
+----------------
+
+* Fixed typing Alt+numpad characters (e.g. ~) in monitor
+* Fixed windows holding the fonts open when the app is closed
+* Fixed capturing using ffmpeg.exe
+* Fixed the UI freezing when error message boxes are supposed to be shown
+
+
+** Mac fixes
+------------
+
+* Fix ignore of hardware maximum macos sound buffer size, and return hardware
+  init errors
+
+
+** Linux fixes
+--------------
+
+* scan all devices in /dev/input and filter controllers by querying the events
+  they support, this should work with BT controllers as well
+
+
 
 * Changes in Vice 3.10
 ======================
