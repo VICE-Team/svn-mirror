@@ -13134,7 +13134,9 @@ Integer specifying the size in bytes to use as ringbuffer to store temporary dat
 SID writes to USBSID-Pico (must be a number divisable by 8), this allows for some audio quality
 tuning on slower systems.
 In most cases the default value of 8192 bytes is the right setting for best audio quality.
-(@code{SidUSBSIDBufferSize=512-16384}).
+Tunes with a very high rate of SID writes can overrun this buffer, heard as crackling.
+Use 65536 for such tunes. Values above 16384 are set by command line or configuration file only.
+(@code{SidUSBSIDBufferSize=512-65536}).
 @vindex SidUSBSIDBoards
 @item SidUSBSIDBoards
 String specifying a comma separated list of USBSID-Pico serial numbers, to use several boards at once.
@@ -13462,7 +13464,9 @@ Specifies the minimal difference in bytes to use between the head and tail of th
 Specifies the size in bytes to use as ringbuffer to store temporary data when sending
  SID writes to USBSID-Pico, this allows for some audio quality tuning on slower systems.
  In most cases the default value of 8192 bytes is the right setting for best audio quality.
-  (@code{SidUSBSIDBufferSize=512-16384}).
+ Tunes with a very high rate of SID writes can overrun this buffer, heard as crackling.
+ Use 65536 for such tunes.
+  (@code{SidUSBSIDBufferSize=512-65536}).
 @findex -usbsidboards
 @item -usbsidboards <serial,serial,...>
 Set the USBSID-Pico serial numbers to open, comma separated (@code{SidUSBSIDBoards}).

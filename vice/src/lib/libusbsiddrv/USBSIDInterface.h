@@ -216,6 +216,20 @@ extern "C" {
    */
   int readresponse_USBSID(USBSIDitf, unsigned char *buff, size_t len);
   /**
+   * @brief Drain stale IN, send out_len bytes, read in_len reply bytes, bounded timeout, under cmd_mutex
+   *
+   * Returns bytes read, -2 on send failure, -1 on bad arguments, reply failure or timeout
+   */
+  int xfer_USBSID(USBSIDitf, const uint8_t *out, size_t out_len,
+                  uint8_t *in, size_t in_len, unsigned timeout_ms);
+  /**
+   * @brief Read in_len reply bytes, bounded timeout, under cmd_mutex, late reply kept on timeout
+   *
+   * Returns bytes read or -1 on bad arguments, failure or timeout
+   */
+  int recv_USBSID(USBSIDitf, uint8_t *in, size_t in_len, unsigned timeout_ms);
+#define USBSID_HAVE_XFER 1  /* xfer_USBSID() and recv_USBSID() available */
+  /**
    * @brief Send a 6 byte config command (CONFIG, sub, a, b, c, d), returns bytes sent or -1 on failure
    */
   int sendconfig_USBSID(USBSIDitf, uint8_t sub, uint8_t a, uint8_t b, uint8_t c, uint8_t d);

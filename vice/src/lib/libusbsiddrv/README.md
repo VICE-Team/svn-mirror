@@ -3,7 +3,22 @@ This repo contains the driver code for USBSID-Pico in C, Java and JAvascript.
 
 For more information about [USBSID-Pico](https://github.com/LouDnl/USBSID-Pico) visit the main [repo](https://github.com/LouDnl/USBSID-Pico).  
 
+# Cycle timing
+Cycled write carries delay value. Board spends **delay + 1** PHI2 cycles on it, write cycle included.
+
+| Host path | Value to send |
+|---|---|
+| USB (CDC or WebUSB), any driver or own protocol code | spacing since previous write **minus 1**, 0 stays 0 |
+| Network SID Device (NSD) | spacing unchanged, firmware subtracts: **do not** subtract in host |
+
+Drivers (C/C++, Java, Javascript) send values as given: subtract in emulator or player code.
+```c
+delay = (spacing > 0) ? (spacing - 1) : 0;
+```
+Without it every write plays 1 cycle late. With matching board clock and continuous writes lag keeps growing, digi tunes can click or skip.
+
 # C/C++ API
+Full API documentation: [docs/CPP_API.md](https://github.com/LouDnl/USBSID-Pico-driver/blob/master/docs/CPP_API.md).  
 Usage information is available in [USBSID.h](src/USBSID.h).  
 For native C applications refer to [USBSIDInterface.h](src/USBSIDInterface.h) which is a wrapper around the C++ functions.  
 For using multiple boards at once refer to [USBSID_Manager.h](src/USBSID_Manager.h), which opens every attached board and addresses all their SIDs as one continuous range of SID numbers. Each board's SIDs follow that board's own configuration (its SID numbering, flipped/mixed socket presets included). Remapping them is up to the player/emulator settings or command line.  
@@ -13,6 +28,7 @@ For native C applications refer to [USBSIDManagerInterface.h](src/USBSIDManagerI
 [libusbsiddrv-vice](libusbsiddrv-vice) holds `Makefile.am` for the driver in Vice (`vice/src/lib/libusbsiddrv`), its sources are in [src](src). Run `test/ci/sync_vice.sh` to copy `src/*.cpp`, `src/*.h`, `README.md` and `LICENSE` into it, or use the `USBSID-Pico-driver-vice-<version>` archive of a release. See [NOTICE.md](libusbsiddrv-vice/NOTICE.md).  
 
 # Java API
+Full API documentation: [docs/JAVA_API.md](https://github.com/LouDnl/USBSID-Pico-driver/blob/master/docs/JAVA_API.md).  
 See the interface file for available functions [IUSBSID.java](java/usbsid-usb-driver-library-java/src/main/java/usbsid/IUSBSID.java).  
 
 ## Board selection

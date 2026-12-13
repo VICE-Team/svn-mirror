@@ -65,9 +65,8 @@
 #ifndef _USBSID_PROTOCOL_DEFS_
 #define _USBSID_PROTOCOL_DEFS_
 
-/* US_FEATURES reply bits */
+/* US_FEATURES reply bits, bit 1 (0x02) is unused */
 #define USBSID_FEATURE_RP2350            0x01  /* Pico2 (RP2350), unset on Pico1 (RP2040) */
-#define USBSID_FEATURE_CLONE             0x02  /* Clone chip commands CLONE_SET_SIDTYPE, CLONE_SYNC, CLONE_CAPS */
 #define USBSID_FEATURE_RGBVU             0x04  /* RGB LED onboard */
 #define USBSID_FEATURE_PIOUART           0x08  /* PIO UART */
 #define USBSID_FEATURE_NET               0x10  /* WiFi/Bluetooth or USB net, WIFI_READ_IP reports live state */
@@ -110,6 +109,7 @@
 #define USBSID_UPLOAD_FILE_STDIN         0x00  /* Driver only, firmware handles it like UPLOAD_FILE_SID */
 #define USBSID_UPLOAD_FILE_SID           0x01  /* Driver only, firmware defaults to PSID/RSID file */
 #define USBSID_UPLOAD_FILE_PRG           0x02  /* C64 PRG/P00 file */
+#define USBSID_UPLOAD_FLAG_APP           0x80  /* OR with FILE_PRG: C64 application with Datel MIDI */
 
 /* SID stream vendor interface, present if US_FEATURES reports USBSID_FEATURE_SIDSTREAM */
 #define USBSID_STREAM_ITF_NUM               7  /* Vendor interface number */
@@ -127,6 +127,9 @@
 
 /* Firmware version integer from which batch READ exists, no feature bit */
 #define USBSID_FW_VERSION_BATCH_READ       81
+
+/* Firmware version integer from which the clone chip commands exist, no feature bit */
+#define USBSID_FW_VERSION_CLONE            91
 
 #endif /* _USBSID_PROTOCOL_DEFS_ */
 
@@ -347,6 +350,7 @@ typedef enum ChipType
   CHIP_PDSID,     /* Public Domain SID */
   CHIP_BACKSID,   /* BackSID */
   CHIP_SIDEMU,    /* SIDEmu */
+  CHIP_TESID,     /* TESID */
   CHIP_COUNT,     /* Number of chiptypes */
 } ChipType;
 
@@ -484,12 +488,12 @@ enum NetModes
 
 /**
  * @brief US_FEATURES reply bits, values from USBSID_FEATURE_*
+ * Bit 1 (0x02) is unused
  *
  */
 enum USFeatures
 {
   US_FEATURE_RP2350    = USBSID_FEATURE_RP2350,
-  US_FEATURE_CLONE     = USBSID_FEATURE_CLONE,
   US_FEATURE_RGBVU     = USBSID_FEATURE_RGBVU,
   US_FEATURE_PIOUART   = USBSID_FEATURE_PIOUART,
   US_FEATURE_NET       = USBSID_FEATURE_NET,

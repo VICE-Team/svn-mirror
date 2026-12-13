@@ -827,8 +827,8 @@ CLOCK us_delay(int board)
      * skips in digitunes like Sky Buster */
     CLOCK cycles = (maincpu_clk - *usid_main_clk);
     cycles = ((cycles > 1) ? (cycles - 1) : cycles);
-    while (cycles > 0xffff) {
-        cycles -= 0xffff;
+    if (cycles > 0xffff) {  /* Clamp long pause to 16 bit maximum */
+        cycles = 0xffff;
     }
     *usid_main_clk = maincpu_clk;
     return cycles;
@@ -954,25 +954,13 @@ void us_set_diffsize(int val)
 static void usbsid_alarm_handler(CLOCK offset, void *data)
 {
     int b;
-    CLOCK next = 0;
 
-    /* Single board rule per board: flush a board without writes for a
-     * raster period, next alarm at earliest board clock + raster_rate */
+    /* Flush every board once per raster period. Keep board clocks: next
+     * write carries whole wait since previous write */
     for (b = 0; b < us_nboards; b++) {
-        CLOCK cycles = (usid_alarm_clk + offset) - us_board_clk[b];
-
-        if (cycles >= raster_rate) {
-            setflush_USBSID(us_itf[b]);
-            us_board_clk[b] = maincpu_clk - offset;
-        }
-        if (b == 0 || us_board_clk[b] < next) {
-            next = us_board_clk[b];
-        }
+        setflush_USBSID(us_itf[b]);
     }
-    if (us_nboards < 1) {
-        next = maincpu_clk - offset;
-    }
-    usid_alarm_clk = next + raster_rate;
+    usid_alarm_clk = (maincpu_clk - offset) + raster_rate;
     alarm_set(usid_alarm, usid_alarm_clk);
     return;
 }
