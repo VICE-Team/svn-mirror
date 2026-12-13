@@ -1015,6 +1015,7 @@ void mem_initialize_memory_bank(int i)
 
     /* wrap around */
     _mem_read_tab[i][0x100] = _mem_read_tab[i][0];
+    _mem_read_tab_opcode[i][0x100] = _mem_read_tab_opcode[i][0];
     _mem_write_tab[i][0x100] = _mem_write_tab[i][0];
 #if USE_MMU_TRANSLATE
     _mem_read_base_tab[i][0x100] = _mem_read_base_tab[i][0];

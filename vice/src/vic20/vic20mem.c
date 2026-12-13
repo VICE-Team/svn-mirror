@@ -596,6 +596,7 @@ void mem_initialize_memory(void)
 
     /* wraparound */
     _mem_read_tab_nowatch[0x100] = _mem_read_tab_nowatch[0];
+    _mem_read_tab_opcode[0x100] = _mem_read_tab_opcode[0];
     _mem_write_tab_nowatch[0x100] = _mem_write_tab_nowatch[0];
     _mem_peek_tab[0x100] = _mem_peek_tab[0];
 #if USE_MMU_TRANSLATE

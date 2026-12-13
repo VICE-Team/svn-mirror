@@ -1891,7 +1891,7 @@ void mem_initialize_memory(void)
     /* wrap around */
     for (i = base; i < base + 32; i++) {
         mem_read_tab[i][0x100] = mem_read_tab[i][0];
-        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0]; /* FIXME */
+        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0];
         for (j = 0; j < NUM_VBANKS; j++) {
             mem_write_tab[j][i][0x100] = mem_write_tab[j][i][0];
         }

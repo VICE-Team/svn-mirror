@@ -1014,17 +1014,16 @@ void mem_initialize_memory(void)
 
     c64meminit(0); /* handles ROMs and I/O */
 
-    LOG(("mem_initialize_memory all done, set up wrap around"));
-
+    /* set up wraparound */
     for (i = 0; i < NUM_CONFIGS; i++) {
         mem_read_tab[i][0x100] = mem_read_tab[i][0];
+        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0];
         for (j = 0; j < NUM_VBANKS; j++) {
             mem_write_tab[j][i][0x100] = mem_write_tab[j][i][0];
         }
 #if USE_MMU_TRANSLATE
         mem_read_base_tab[i][0x100] = mem_read_base_tab[i][0];
 #endif
-        mem_read_tab_opcode[i][0x100] = mem_read_tab_opcode[i][0];
     }
 
     _mem_read_tab_ptr = mem_read_tab[7];
