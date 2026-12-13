@@ -51,6 +51,7 @@
 #include "drive.h"
 #include "fliplist.h"
 #include "fsdevice.h"
+#include "fsdrive.h"
 #include "gfxoutput.h"
 #include "iecdrive.h"
 #include "init.h"
@@ -774,6 +775,8 @@ void machine_specific_powerup(void)
 /* PET-specific initialization.  */
 void machine_specific_reset(void)
 {
+    /* real drives are reset via the IFC line, so do the same for virtual ones */
+    fsdrive_reset();
     pia1_reset();
     pia2_reset();
     viacore_reset(machine_context.via);
