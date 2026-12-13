@@ -139,7 +139,12 @@ done
 if test x"$CROSS" != "xtrue"; then
   # Assume MSYS2 on Windows here.
   dlls=`ntldd -R $BINDIST_DIR/x64sc.exe|gawk '/\\\\bin\\\\/{print $3;}'|cygpath -f -`
+#  echo "found dlls:"$dlls
   test -n "$dlls"&&cp $dlls $BINDIST_DIR
+
+  # SDL2 is really a compatibility layer that needs SDL3
+  echo cp $MINGW_PREFIX/bin/SDL3.dll $BUILDPATH/bin
+  cp $MINGW_PREFIX/bin/SDL3.dll $BUILDPATH/bin
 
   # drop unzip.exe and its dependencies in the bin/ =)
   if test x"$UNZIPBIN" != "xno"; then
