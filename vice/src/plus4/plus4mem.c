@@ -1224,11 +1224,13 @@ void mem_initialize_memory(void)
 
         /* wrap around */
         mem_read_tab[i + 0][0x100] = mem_read_tab[i + 0][0];
+        mem_read_tab_opcode[i + 0][0x100] = mem_read_tab_opcode[i + 0][0];
         mem_write_tab[i + 0][0x100] = mem_write_tab[i + 0][0];
 #if USE_MMU_TRANSLATE
         mem_read_base_tab[i + 0][0x100] = mem_read_base_tab[i + 0][0];
 #endif
         mem_read_tab[i + 1][0x100] = mem_read_tab[i + 1][0];
+        mem_read_tab_opcode[i + 1][0x100] = mem_read_tab_opcode[i + 1][0];
         mem_write_tab[i + 1][0x100] = mem_write_tab[i + 1][0];
 #if USE_MMU_TRANSLATE
         mem_read_base_tab[i + 1][0x100] = mem_read_base_tab[i + 1][0];

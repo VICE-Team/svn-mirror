@@ -154,6 +154,8 @@ static read_func_ptr_t _mem6809_read_tab[0x101];
 static store_func_ptr_t _mem6809_write_tab[0x101];
 static read_func_ptr_t _mem6809_read_tab_watch[0x101];
 static store_func_ptr_t _mem6809_write_tab_watch[0x101];
+
+/* FIXME: we should also get rid of these (6809 "MMU" stuff) */
 static uint8_t *_mem6809_read_base_tab[0x101];
 static int mem6809_read_limit_tab[0x101];
 
@@ -1755,6 +1757,7 @@ static void mem_initialize_memory_6809_banked(void)
 #endif
     }
 
+    /* wrap around */
     _mem6809_read_tab[0x100] = _mem6809_read_tab[0];
     _mem6809_write_tab[0x100] = _mem6809_write_tab[0];
     _mem6809_read_base_tab[0x100] = _mem6809_read_base_tab[0];
@@ -1776,6 +1779,7 @@ static void mem_initialize_memory_6809_flat(void)
         mem6809_read_limit_tab[i] = 0xfffc;
     }
 
+    /* wrap around */
     _mem6809_read_base_tab[0x100] = _mem6809_read_base_tab[0];
     mem6809_read_limit_tab[0x100] = -1;
     /* maincpu_resync_limits(); notyet: 6809 doesn't use bank_base yet. */
@@ -1899,7 +1903,9 @@ void mem_initialize_memory(void)
 
     set_std_9tof();
 
+    /* wrap around */
     _mem_read_tab[0x100] = _mem_read_tab[0];
+    _mem_read_tab_opcode[0x100] = _mem_read_tab_opcode[0];
     _mem_write_tab[0x100] = _mem_write_tab[0];
 #if USE_MMU_TRANSLATE
     _mem_read_base_tab[0x100] = _mem_read_base_tab[0];
