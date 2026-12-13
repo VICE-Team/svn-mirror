@@ -2250,6 +2250,7 @@ static int chain_cmd(int nargs, char **args)
         /* read sector data */
         err = vdrive_read_sector(vdrive, buffer, track, sector);
         if (err < 0) {
+            link_free(link);
             return err;
         }
         if (err == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
