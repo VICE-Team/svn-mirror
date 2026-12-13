@@ -202,6 +202,7 @@ int fsimage_create_dxm(const char *name, const char *diskname, unsigned int type
         default:
             log_error(createdisk_log,
                       "Wrong image type.  Cannot create disk image.");
+            fclose(fd);
             return -1;
     }
 
@@ -415,6 +416,7 @@ int fsimage_create_dhd(const char *name, const char *diskname, unsigned int type
         default:
             log_error(createdisk_log,
                       "Wrong image type.  Cannot create hard disk image.");
+            fclose(fd);
             return -1;
     }
 
