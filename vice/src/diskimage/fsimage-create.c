@@ -605,6 +605,15 @@ int fsimage_create(const char *name, unsigned int type)
     fsimage_t *fsimage;
     int rc = -1;
 
+    /* An FD2000/FD4000 image needs a valid system partition and the all-zero
+       image this function creates does not qualify. fsimage_create_dxm creates
+       a proper one with a single partition. */
+    if (type == DISK_IMAGE_TYPE_D1M
+        || type == DISK_IMAGE_TYPE_D2M
+        || type == DISK_IMAGE_TYPE_D4M) {
+        return fsimage_create_dxm(name, "", type);
+    }
+
     image = lib_malloc(sizeof(disk_image_t));
     fsimage = lib_malloc(sizeof(fsimage_t));
 
@@ -634,9 +643,6 @@ int fsimage_create(const char *name, unsigned int type)
         case DISK_IMAGE_TYPE_D81:
         case DISK_IMAGE_TYPE_D80:
         case DISK_IMAGE_TYPE_D82:
-        case DISK_IMAGE_TYPE_D1M:
-        case DISK_IMAGE_TYPE_D2M:
-        case DISK_IMAGE_TYPE_D4M:
         case DISK_IMAGE_TYPE_D90:
             rc = fsimage_create_dxx(image);
             break;
