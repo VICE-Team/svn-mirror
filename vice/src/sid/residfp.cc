@@ -214,10 +214,11 @@ static int residfp_init(sound_t *psid, int speed, int cycles_per_sec, int factor
     switch (sampling) {
         default:
         case 0: /* "fast" */
-            method = NONE;
-            strcpy(method_text, "raw 1MHz output");
-            break;
         case 1: /* "interpolating" */
+            /* "fast" also uses DECIMATE because NONE would output one
+             * sample per CPU clock cycle and our sound code
+             * cannot properly deal with that
+             */
             method = DECIMATE;
             strcpy(method_text, "linear interpolating");
             break;
@@ -307,11 +308,28 @@ static int residfp_calculate_samples(sound_t *psid, float *pbuf, int nr, CLOCK *
     return retval;
 }
 #else
+/* maximum number of cycles passed to SID::clock() in one call */
+#define RESIDFP_CLOCK_CHUNK 4096
+
+/* maximum number of cycles passed to SID::clockDigital() in one call */
+#define RESIDFP_DIGITAL_CHUNK 0x40000000
+
+/* Unlike reSID, reSIDfp's SID::clock() can not be told the size of the
+ * buffer, it always writes all samples for the given number of cycles. That
+ * can be far more than nr when the CPU clock jumped ahead without the video
+ * chip flushing the sound in between, e.g. a long REU DMA.
+ *
+ * In this case samples are chunked via tmp_buf until pbuf is full, dropping
+ * samples that do not fit. The remaining samples are run with SID::clockDigital()
+ * to keep the emulation-visible chip state in sync without investing host
+ * CPU cycles to emulate analog parts that we are going to drop anyway.
+ */
 static int residfp_calculate_samples(sound_t *psid, short *pbuf, int nr, int interleave, CLOCK *delta_t)
 {
     short *tmp_buf;
     int retval = 0;
-    int int_delta_t = (int)*delta_t;
+    CLOCK cycles_left = *delta_t;
+    CLOCK cycles_dropped = 0;
 
     /* Advance digital SID state while low-speed playback is muted. */
     if (sound_not_sensible_speed_to_play()) {
@@ -321,36 +339,49 @@ static int residfp_calculate_samples(sound_t *psid, short *pbuf, int nr, int int
         return 0;
     }
 
-    /* Tried not to mess with resid during 64-bit conversion. clock(...) wants to modify *delta_t ... */
-    if ((nr > 0) && (int_delta_t > 0)) {
-        if (psid->factor == 1000) {
-            tmp_buf = getbuf(2 * nr);
-
-            /* CAUTION: unlike ReSID; this does NOT return the number of cycles "left to do" in int_delta_t */
-            retval = psid->sid->clock(int_delta_t, tmp_buf);
-            if (retval > 0) {
-                int n, p = 0;
-                for (n = 0; n < retval; n++) {
-                    pbuf[p] = tmp_buf[n];
-                    p += interleave;
-                }
-            }
-            (*delta_t) = 0;
-            return retval;
-        }
-
-        /* Used when SID does not run at system clock ("SID card") */
-        tmp_buf = getbuf(2 * nr * psid->factor / 1000);
-        retval = psid->sid->clock(int_delta_t, tmp_buf);
-        if (retval > 0) {
-            int n, p = 0;
-            for (n = 0; n < retval; n++) {
-                pbuf[p] = tmp_buf[n];
-                p += interleave;
-            }
-        }
+    if (nr < 0) {
+        nr = 0;
     }
-    (*delta_t) = 0;
+
+    tmp_buf = getbuf(RESIDFP_CLOCK_CHUNK * sizeof(short));
+
+    while (cycles_left > 0 && retval < nr) {
+        unsigned int cycles = RESIDFP_CLOCK_CHUNK;
+        int samples;
+        int n;
+
+        if (cycles_left < RESIDFP_CLOCK_CHUNK) {
+            cycles = (unsigned int)cycles_left;
+        }
+
+        samples = psid->sid->clock(cycles, tmp_buf);
+        if (samples > nr - retval) {
+            cycles_dropped = cycles_left;
+            samples = nr - retval;
+        }
+        for (n = 0; n < samples; n++) {
+            pbuf[(retval + n) * interleave] = tmp_buf[n];
+        }
+        retval += samples;
+        cycles_left -= cycles;
+    }
+
+    /* pbuf is full, just keep the SID state in sync for the rest */
+    if (cycles_dropped == 0) {
+        cycles_dropped = cycles_left;
+    }
+    while (cycles_left > 0) {
+        unsigned int cycles = RESIDFP_DIGITAL_CHUNK;
+
+        if (cycles_left < RESIDFP_DIGITAL_CHUNK) {
+            cycles = (unsigned int)cycles_left;
+        }
+
+        psid->sid->clockDigital(cycles);
+        cycles_left -= cycles;
+    }
+
+    *delta_t = cycles_dropped;
     return retval;
 }
 #endif
