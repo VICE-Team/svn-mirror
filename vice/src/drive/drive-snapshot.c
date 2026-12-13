@@ -124,6 +124,7 @@ static int drive_snapshot_read_p64image_module(snapshot_t *s, unsigned int dnr);
    CLOCK      | attach_detach_clk           |
    BYTE       | byte_ready_edge             |
    BYTE       | byte_ready_active           |
+   DOUBLE     | wobble_sin_count            | 2.1+: phase of the speed wobble
 */
 
 
@@ -157,7 +158,7 @@ static int drive_snapshot_read_p64image_module(snapshot_t *s, unsigned int dnr);
 */
 
 #define DRIVE_SNAP_MAJOR 2
-#define DRIVE_SNAP_MINOR 0
+#define DRIVE_SNAP_MINOR 1
 
 int drive_snapshot_write_module(snapshot_t *s, int save_disks, int save_roms)
 {
@@ -263,6 +264,7 @@ int drive_snapshot_write_module(snapshot_t *s, int save_disks, int save_roms)
                     || SMW_CLOCK(m, drive->attach_detach_clk) < 0
                     || SMW_B(m, (uint8_t)(drive->byte_ready_edge)) < 0
                     || SMW_B(m, (uint8_t)(drive->byte_ready_active)) < 0
+                    || snapshot_module_write_double(m, (double)drive->wobble_sin_count) < 0
                     ) {
                     if (m != NULL) {
                         snapshot_module_close(m);
@@ -395,7 +397,7 @@ int drive_snapshot_read_module(snapshot_t *s)
         }
 
         /* reject snapshot modules older than what we can handle (the snapshot is too old) */
-        if (snapshot_version_is_smaller(major_version, minor_version, DRIVE_SNAP_MAJOR, DRIVE_SNAP_MINOR)) {
+        if (snapshot_version_is_smaller(major_version, minor_version, DRIVE_SNAP_MAJOR, 0)) {
             snapshot_set_error(SNAPSHOT_MODULE_INCOMPATIBLE);
             snapshot_module_close(m);
             return -1;
@@ -478,6 +480,18 @@ int drive_snapshot_read_module(snapshot_t *s)
                     ) {
                     snapshot_module_close(m);
                     return -1;
+                }
+
+                /* snapshots older than 2.1 keep the current phase */
+                if (!snapshot_version_is_smaller(major_version, minor_version, 2, 1)) {
+                    double wobble;
+
+                    if (snapshot_module_read_double(m, &wobble) < 0
+                        || !(wobble >= 0.0 && wobble <= 7.0)) {
+                        snapshot_module_close(m);
+                        return -1;
+                    }
+                    drive->wobble_sin_count = (float)wobble;
                 }
                 /* drive_set_half_track() below rescales the offset */
                 head_offset[unr][dnr] = drive->GCR_head_offset;

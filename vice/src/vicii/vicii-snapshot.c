@@ -367,13 +367,22 @@ int vicii_snapshot_read_module(snapshot_t *s)
         unsigned int line = vicii.regs[0x12] | ((vicii.regs[0x11] & 0x80) << 1);
 
         if (line < (unsigned int)vicii.screen_height) {
-            vicii.raster_irq_clk = (VICII_LINE_START_CLK(maincpu_clk)
+            /* the snapshot can be taken on any line: count from the
+               start of the current frame */
+            CLOCK frame_start = VICII_LINE_START_CLK(maincpu_clk)
+                                - ((CLOCK)VICII_RASTER_Y(maincpu_clk) * vicii.cycles_per_line);
+
+            vicii.raster_irq_clk = (frame_start
                                     + VICII_RASTER_IRQ_DELAY - INTERRUPT_DELAY
                                     + (vicii.cycles_per_line * line));
 
             /* Raster interrupts on line 0 are delayed by 1 cycle.  */
             if (line == 0) {
                 vicii.raster_irq_clk++;
+            }
+            /* this frame's interrupt has been served already */
+            if (vicii.raster_irq_clk <= maincpu_clk) {
+                vicii.raster_irq_clk += vicii.screen_height * vicii.cycles_per_line;
             }
 
             alarm_set(vicii.raster_irq_alarm, vicii.raster_irq_clk);

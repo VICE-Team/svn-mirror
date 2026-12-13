@@ -540,8 +540,10 @@ static void detach_disk_image(disk_image_t *image, vdrive_t *vdrive,
             }
 #endif
             machine_drive_image_detach(image, unit, drive);
-            drive_image_detach(image, unit, drive);
+            /* vdrive may still access the disk here if files are open,
+             * so it must be called before drive_image_detach. */
             vdrive_detach_image(image, unit, drive, vdrive);
+            drive_image_detach(image, unit, drive);
             break;
     }
     disk_image_close(image);
