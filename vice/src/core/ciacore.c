@@ -2166,9 +2166,9 @@ void ciacore_shutdown(cia_context_t *cia_context)
 /* -------------------------------------------------------------------------- */
 
 #define CIA_DUMP_VER_MAJOR      2
-#define CIA_DUMP_VER_MINOR      5
+#define CIA_DUMP_VER_MINOR      6
 
-/* CIA 2.5 snapshot module format:
+/* CIA 2.6 snapshot module format:
 
    type  | name             |Version|  description
    -------------------------------------------------
@@ -2215,8 +2215,8 @@ void ciacore_shutdown(cia_context_t *cia_context)
    DWORD | SDR_DELAY        | 2.4+  | event/history bits for the serial data register
    BYTE  | SP_CNT_OUT       | 2.4+  | output state of SP and CNT
    DWORD | IFR_DELAY        | 2.5+  | event/history bits for the interrupt flag reg.
-   BYTE  | ACK_IRQFLAGS     | 2.5+  | flags in IFR to acknowledge, i.e. clear.
-   BYTE  | NEW_IRQFLAGS     | 2.5+  | new flags in IFR that were set recently.
+   BYTE  | ACK_IRQFLAGS     | 2.5+  | flags in IFR to acknowledge, i.e. clear. (BYTE in 2.6+, DOUBLE in 2.5)
+   BYTE  | NEW_IRQFLAGS     | 2.5+  | new flags in IFR that were set recently. (BYTE in 2.6+, DOUBLE in 2.5)
 */
 
 /* FIXME!!!  Error check.  */
@@ -2344,8 +2344,8 @@ int ciacore_snapshot_write_module(cia_context_t *cia_context, snapshot_t *s)
     /* 2.5 */
 
     SMW_DW(m, cia_context->ifr_delay);    /* IFR_DELAY */
-    SMW_DB(m, cia_context->ack_irqflags); /* ACK_IRQFLAGS */
-    SMW_DB(m, cia_context->new_irqflags); /* NEW_IRQFLAGS */
+    SMW_B(m, (uint8_t)cia_context->ack_irqflags); /* ACK_IRQFLAGS */
+    SMW_B(m, (uint8_t)cia_context->new_irqflags); /* NEW_IRQFLAGS */
     /*
      * We don't need to save ifr_clock, since we made sure it
      * is up to date, i.e. equal to rclk.
@@ -2545,10 +2545,21 @@ int ciacore_snapshot_read_module(cia_context_t *cia_context, snapshot_t *s)
         cia_context->ifr_delay = dword;
         cia_context->ifr_clock = rclk + 1;
 
-        SMR_B(m, &byte);        /* ACK_IRQFLAGS */
-        cia_context->ack_irqflags = byte;
-        SMR_B(m, &byte);        /* NEW_IRQFLAGS */
-        cia_context->new_irqflags = byte;
+        if (vminor == 5) {
+            /* 2.5 wrote these as doubles */
+            double db = 0.0;
+
+            SMR_DB(m, &db);     /* ACK_IRQFLAGS */
+            cia_context->ack_irqflags = (db >= 0.0 && db < 256.0) ? (uint8_t)db : 0;
+            db = 0.0;
+            SMR_DB(m, &db);     /* NEW_IRQFLAGS */
+            cia_context->new_irqflags = (db >= 0.0 && db < 256.0) ? (uint8_t)db : 0;
+        } else {
+            SMR_B(m, &byte);    /* ACK_IRQFLAGS */
+            cia_context->ack_irqflags = byte;
+            SMR_B(m, &byte);    /* NEW_IRQFLAGS */
+            cia_context->new_irqflags = byte;
+        }
 
         cia_ifr_current(cia_context, rclk, CIA_IFR_NEXT);
     }
