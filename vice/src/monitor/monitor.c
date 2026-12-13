@@ -1706,6 +1706,8 @@ void monitor_shutdown(void)
 
     DBG(("monitor_shutdown"));
 
+    mon_buffer_flush();
+
     if (inside_monitor) {
         /* Can happen if VICE thread exited while monitor open */
         monitor_close(false);

@@ -42,4 +42,6 @@ void mon_event_closed(void);
 int mon_log_file_open(const char *name);
 void mon_log_file_close(void);
 
+int mon_buffer_flush(void);
+
 #endif
