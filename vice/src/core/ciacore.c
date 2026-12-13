@@ -2229,7 +2229,9 @@ int ciacore_snapshot_write_module(cia_context_t *cia_context, snapshot_t *s)
     cia_update_ta(cia_context, rclk);
     cia_update_tb(cia_context, rclk);
     cia_ifr_catchup(cia_context, rclk);
-    cia_ifr_current(cia_context, rclk, CIA_IFR_CURRENT);
+    if (cia_context->ifr_clock == rclk) { /* don't call it twice */
+        cia_ifr_current(cia_context, rclk, CIA_IFR_CURRENT);
+    }
 
     m = snapshot_module_create(s, cia_context->myname,
                                (uint8_t)CIA_DUMP_VER_MAJOR,
