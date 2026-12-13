@@ -236,7 +236,9 @@ int fsimage_create_dxm(const char *name, const char *diskname, unsigned int type
                 block[0x00] = 0x01;
                 block[0x01] = 0x22;
                 block[0x02] = 0x48;
-                for (j = 0; dname[j]; j++) {
+                /* the disk name has 16 characters at most, the same limit
+                   vdrive_bam_create_empty_bam() uses */
+                for (j = 0; j < 16 && dname[j] != '\0'; j++) {
                     block[0x04 + j] = dname[j];
                 }
                 for (;j < 18; j++) {
