@@ -1251,6 +1251,53 @@ static int vdrive_rel_position_internal(vdrive_t *vdrive, unsigned int secondary
     return CBMDOS_IPE_OK;
 }
 
+/* Move the read pointer from the end of the buffered sector to the start of
+   the sector it links to. Returns 0 on success. */
+static int vdrive_rel_read_next_sector(vdrive_t *vdrive, bufferinfo_t *p)
+{
+    int status = 0;
+    unsigned int track, sector;
+
+    track = (unsigned int)p->buffer[0];
+    sector = (unsigned int)p->buffer[1];
+
+    /* Commit the buffers. */
+    vdrive_rel_commit(vdrive, p);
+
+    /* Check to see if the next record is in the buffered sector */
+    if (p->track_next == track && p->sector_next == sector) {
+        /* Swap the two buffers */
+        uint8_t *tmp;
+        tmp = p->buffer;
+        p->buffer = p->buffer_next;
+        p->buffer_next = tmp;
+        p->track_next = p->track;
+        p->sector_next = p->sector;
+        p->track = track;
+        p->sector = sector;
+        status = 0;
+    } else if (p->track != track || p->sector != sector) {
+        /* load in the sector to memory */
+        vdrive_iec_switch(vdrive, p);
+        status = vdrive_read_sector(vdrive, p->buffer, track, sector);
+    }
+
+    if (status == 0) {
+        p->track = track;
+        p->sector = sector;
+        p->bufptr = p->bufptr - 254;
+        p->length = p->length - 254;
+        p->record_next = p->record_next - 254;
+        /* keep buffered sector where ever it is */
+        /* we won't read in the next sector unless we have to */
+    } else {
+        log_error(vdrive_rel_log, "Cannot read track %u sector %u.",
+                track, sector);
+    }
+
+    return status;
+}
+
 int vdrive_rel_read(vdrive_t *vdrive, uint8_t *data, unsigned int secondary)
 {
     bufferinfo_t *p = &(vdrive->buffers[secondary]);
@@ -1268,44 +1315,7 @@ int vdrive_rel_read(vdrive_t *vdrive, uint8_t *data, unsigned int secondary)
      */
     if (p->buffer[0]) {
         if (p->bufptr >= 256) {
-            int status = 0;
-            unsigned int track, sector;
-
-            track = (unsigned int)p->buffer[0];
-            sector = (unsigned int)p->buffer[1];
-
-            /* Commit the buffers. */
-            vdrive_rel_commit(vdrive, p);
-
-            /* Check to see if the next record is in the buffered sector */
-            if (p->track_next == track && p->sector_next == sector) {
-                /* Swap the two buffers */
-                uint8_t *tmp;
-                tmp = p->buffer;
-                p->buffer = p->buffer_next;
-                p->buffer_next = tmp;
-                p->track_next = p->track;
-                p->sector_next = p->sector;
-                p->track = track;
-                p->sector = sector;
-                status = 0;
-            } else if (p->track != track || p->sector != sector) {
-                /* load in the sector to memory */
-                vdrive_iec_switch(vdrive, p);
-                status = vdrive_read_sector(vdrive, p->buffer, track, sector);
-            }
-
-            if (status == 0) {
-                p->track = track;
-                p->sector = sector;
-                p->bufptr = p->bufptr - 254;
-                p->length = p->length - 254;
-                p->record_next = p->record_next - 254;
-                /* keep buffered sector where ever it is */
-                /* we won't read in the next sector unless we have to */
-            } else {
-                log_error(vdrive_rel_log, "Cannot read track %u sector %u.",
-                        track, sector);
+            if (vdrive_rel_read_next_sector(vdrive, p) != 0) {
                 *data = 0xc7;
                 goto out;
             }
@@ -1352,6 +1362,14 @@ int vdrive_rel_read(vdrive_t *vdrive, uint8_t *data, unsigned int secondary)
         /* Exit if we have hit the end of the REL data. */
         if (p->record >= p->record_max) {
             goto out;
+        }
+        /* Any record may cross a sector boundary, but we only keep one sector
+           ahead in the buffer. Make sure that the record starts in the
+           current part rather than the readahead. */
+        if (p->bufptr >= 256) {
+            if (p->buffer[0] == 0 || vdrive_rel_read_next_sector(vdrive, p) != 0) {
+                goto out;
+            }
         }
         /* Find the length of the record starting from the end until no zeros
             are found */
