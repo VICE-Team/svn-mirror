@@ -143,8 +143,8 @@ if test x"$CROSS" != "xtrue"; then
   test -n "$dlls"&&cp $dlls $BINDIST_DIR
 
   # SDL2 is really a compatibility layer that needs SDL3
-  echo cp $MINGW_PREFIX/bin/SDL3.dll $BUILDPATH/bin
-  cp $MINGW_PREFIX/bin/SDL3.dll $BUILDPATH/bin
+  echo cp $MINGW_PREFIX/bin/SDL3.dll $BINDIST_DIR
+  cp $MINGW_PREFIX/bin/SDL3.dll $BINDIST_DIR
 
   # drop unzip.exe and its dependencies in the bin/ =)
   if test x"$UNZIPBIN" != "xno"; then
