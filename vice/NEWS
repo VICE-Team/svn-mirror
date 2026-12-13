@@ -155,7 +155,7 @@ AND FIXING (NOT ONLY) GAMECONTROLLER RELATED ISSUES - PLEASE GET IN TOUCH!
 * fix slight slowness (50-100ppm) of the TOD
 * fix huge IRQ delay if TOD or shift register IRQs fired in the same
   cycle as a timer
-* SDR IRC fix
+* SDR IRQ fix
 * Fix, sometimes a FLAG, CNT or SP interrupt could be lost.
 
 
