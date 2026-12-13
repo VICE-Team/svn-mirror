@@ -53,18 +53,38 @@ static vice_network_socket_t * connected_socket = NULL;
 static char * monitor_server_address = NULL;
 static int monitor_enabled = 0;
 
+/* Set when sending to the client failed (it hung up or reset the
+   connection). From then on nothing more is sent, and the connection is
+   closed once the monitor has been left: closing it while the monitor is
+   still open would make monitor_is_remote() false there, and the monitor
+   would then wait for input from a local console that does not exist. */
+static int connection_broken = 0;
+
 int monitor_network_transmit(const char * buffer, size_t buffer_length)
 {
     int error = 0;
 
     if (connected_socket) {
-        size_t len = (size_t)vice_network_send(connected_socket, buffer, buffer_length, 0);
+        size_t done = 0;
 
-        if (len != buffer_length) {
-            error = -1;
-        } else {
-            error = (int)len;
+        if (connection_broken) {
+            return -1;
         }
+
+        /* send it all: a send may take only part of it, then the rest
+           follows; an error means the client has gone for good (TCP has
+           already done its own retrying by the time send() fails) */
+        while (done < buffer_length) {
+            ssize_t len = vice_network_send(connected_socket, buffer + done, buffer_length - done, 0);
+
+            if (len <= 0) {
+                log_message(LOG_DEFAULT, "monitor_network_transmit(): the remote monitor client has gone, closing the connection");
+                connection_broken = 1;
+                return -1;
+            }
+            done += (size_t)len;
+        }
+        error = (int)done;
     }
 
     return error;
@@ -74,6 +94,7 @@ static void monitor_network_quit(void)
 {
     vice_network_socket_close(connected_socket);
     connected_socket = NULL;
+    connection_broken = 0;
 }
 
 ssize_t monitor_network_receive(char * buffer, size_t buffer_length)
@@ -116,6 +137,13 @@ static int monitor_network_data_available(void)
 
 void monitor_check_remote(void)
 {
+    /* outside the monitor: now a broken connection can be closed, which
+       also lets a new client connect */
+    if (connection_broken) {
+        monitor_network_quit();
+        return;
+    }
+
     if (monitor_network_data_available()) {
         monitor_startup_trap();
     }
@@ -175,6 +203,12 @@ int monitor_network_get_command_line(char **prompt)
 {
     static char buffer[260] = { 0 };
     static int bufferpos = 0;
+
+    if (connection_broken) {
+        /* leave the monitor, as when the client closes the connection */
+        *prompt = NULL;
+        return 0;
+    }
 
     if(!monitor_network_data_available()) {
         return 1;
