@@ -25,6 +25,7 @@
  *
  */
 
+#include <climits>
 #include <new>
 #include "USBSIDInterface.h"
 #include "USBSID.h"
@@ -363,6 +364,15 @@ extern "C"
   int readresponse_USBSID(USBSIDitf p, unsigned char *buff, size_t len){
     if( p == NULL ) return -1;
     return ((USBSID_Class*)p)->USBSID_ReadResponse(buff, len);
+  };
+  int xfer_USBSID(USBSIDitf p, const uint8_t *out, size_t out_len,
+                  uint8_t *in, size_t in_len, unsigned timeout_ms){
+    if( p == NULL || out_len > INT_MAX || in_len > INT_MAX || timeout_ms > INT_MAX ) return -1;
+    return ((USBSID_Class*)p)->USBSID_Xfer(out, (int)out_len, in, (int)in_len, (int)timeout_ms);
+  };
+  int recv_USBSID(USBSIDitf p, uint8_t *in, size_t in_len, unsigned timeout_ms){
+    if( p == NULL || in_len > INT_MAX || timeout_ms > INT_MAX ) return -1;
+    return ((USBSID_Class*)p)->USBSID_Recv(in, (int)in_len, (int)timeout_ms);
   };
   int sendconfig_USBSID(USBSIDitf p, uint8_t sub, uint8_t a, uint8_t b, uint8_t c, uint8_t d){
     if( p == NULL ) return -1;

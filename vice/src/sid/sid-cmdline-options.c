@@ -293,7 +293,7 @@ static const cmdline_option_t usbsid_cmdline_options[] =
       "<number divisable by 8>", "Set USBSID-Pico write buffer head -> tail diff size (default: 64)" },
     { "-usbuffsize", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS,
       NULL, NULL, "SidUSBSIDBufferSize", NULL,
-      "<number divisable by 8>", "Set USBSID-Pico write buffer size (default: 8192)" },
+      "<number divisable by 8>", "Set USBSID-Pico write buffer size (default: 8192, use 65536 if write heavy tunes crackle)" },
     { "-usbsidboards", SET_RESOURCE, CMDLINE_ATTRIB_NEED_ARGS,
       NULL, NULL, "SidUSBSIDBoards", NULL,
       "<serial,serial,...>", "Open these USBSID-Pico boards in this order, max 4 (default: first board only)" },
