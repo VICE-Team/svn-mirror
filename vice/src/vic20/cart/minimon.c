@@ -775,6 +775,10 @@ int minimon_bin_attach(const char *filename, uint8_t *rawcart)
 {
     DBG(("minimon_bin_attach"));
 
+    if (minimon_enabled) {
+        minimon_detach();
+    }
+
     allocate_rom();
     clear_eprom();
 
