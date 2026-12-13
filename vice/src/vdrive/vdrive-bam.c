@@ -573,8 +573,10 @@ static void vdrive_bam_set(vdrive_t *vdrive, uint8_t *bamp, unsigned int sector)
     uint8_t *t = &(bamp[1 + (sector >> 3)]);
     int p = (int)((t - vdrive->bam) >> 8);
 
-    /* make sure bam data is loaded */
-    vdrive_bam_read_bam_block(vdrive, p);
+    /* make sure bam data is loaded; never mark an unread block dirty */
+    if (vdrive_bam_read_bam_block(vdrive, p) != CBMDOS_IPE_OK) {
+        return;
+    }
     /* update */
     *t |= (1 << (sector & 7));
     /* tag as dirty */
@@ -591,8 +593,10 @@ static void vdrive_bam_clr(vdrive_t *vdrive, uint8_t *bamp, unsigned int sector)
     uint8_t *t = &(bamp[1 + (sector >> 3)]);
     int p = (int)((t - vdrive->bam) >> 8);
 
-    /* make sure bam data is loaded */
-    vdrive_bam_read_bam_block(vdrive, p);
+    /* make sure bam data is loaded; never mark an unread block dirty */
+    if (vdrive_bam_read_bam_block(vdrive, p) != CBMDOS_IPE_OK) {
+        return;
+    }
     /* update */
     *t &= ~(1 << (sector & 7));
     /* tag as dirty */
@@ -612,8 +616,11 @@ static int vdrive_bam_isset(vdrive_t *vdrive, uint8_t *bamp, unsigned int sector
     uint8_t *t = &(bamp[1 + (sector >> 3)]);
     int p = (int)((t - vdrive->bam) >> 8);
 
-    /* make sure bam data is loaded */
-    vdrive_bam_read_bam_block(vdrive, p);
+    /* make sure bam data is loaded; if it can't be read, report the sector
+       as allocated so that nothing gets allocated from garbage */
+    if (vdrive_bam_read_bam_block(vdrive, p) != CBMDOS_IPE_OK) {
+        return 0;
+    }
 
     /* read */
     return *t & (1 << (sector & 7));
@@ -789,16 +796,22 @@ static void vdrive_bam_sector_free(vdrive_t *vdrive, uint8_t *bamp,
         case VDRIVE_IMAGE_FORMAT_8050:
         case VDRIVE_IMAGE_FORMAT_8250:
         case VDRIVE_IMAGE_FORMAT_9000:
-            /* make sure bam data is loaded */
-            vdrive_bam_read_bam_block(vdrive, p);
+            /* make sure bam data is loaded; never mark an unread block
+               dirty */
+            if (vdrive_bam_read_bam_block(vdrive, p) != CBMDOS_IPE_OK) {
+                break;
+            }
             /* update */
             *bamp += add;
             /* tag as dirty */
             vdrive->bam_state[p] = 1;
             break;
         case VDRIVE_IMAGE_FORMAT_1571:
-            /* make sure bam data is loaded */
-            vdrive_bam_read_bam_block(vdrive, p);
+            /* make sure bam data is loaded; never mark an unread block
+               dirty */
+            if (vdrive_bam_read_bam_block(vdrive, p) != CBMDOS_IPE_OK) {
+                break;
+            }
             /* tag as dirty */
             vdrive->bam_state[p] = 1;
             if (track <= NUM_TRACKS_1571 / 2) {
@@ -808,7 +821,9 @@ static void vdrive_bam_sector_free(vdrive_t *vdrive, uint8_t *bamp,
                 int t = BAM_EXT_BIT_MAP_1571 + track - NUM_TRACKS_1571 / 2 - 1;
                 /* update */
                 /* make sure bam data is loaded */
-                vdrive_bam_read_bam_block(vdrive, t >> 8);
+                if (vdrive_bam_read_bam_block(vdrive, t >> 8) != CBMDOS_IPE_OK) {
+                    break;
+                }
                 vdrive->bam[t] += add;
                 /* tag as dirty */
                 vdrive->bam_state[t >> 8] = 1;
@@ -1272,8 +1287,10 @@ int vdrive_bam_set_disk_id(unsigned int unit, unsigned int drive, uint8_t *id)
         return -1;
     }
 
-    /* make sure bam data is loaded */
-    vdrive_bam_read_bam_block(vdrive, vdrive->bam_id >> 8);
+    /* make sure bam data is loaded; never mark an unread block dirty */
+    if (vdrive_bam_read_bam_block(vdrive, vdrive->bam_id >> 8) != CBMDOS_IPE_OK) {
+        return -1;
+    }
 
     memcpy(vdrive->bam + vdrive->bam_id, id, 2);
 
