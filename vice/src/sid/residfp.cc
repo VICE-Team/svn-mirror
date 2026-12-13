@@ -214,10 +214,11 @@ static int residfp_init(sound_t *psid, int speed, int cycles_per_sec, int factor
     switch (sampling) {
         default:
         case 0: /* "fast" */
-            method = NONE;
-            strcpy(method_text, "raw 1MHz output");
-            break;
         case 1: /* "interpolating" */
+            /* "fast" also uses DECIMATE because NONE would output one
+             * sample per CPU clock cycle and our sound code
+             * cannot properly deal with that
+             */
             method = DECIMATE;
             strcpy(method_text, "linear interpolating");
             break;
