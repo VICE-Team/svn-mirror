@@ -444,7 +444,7 @@ static void init_drawing_tables(void)
         uint32_t __m;                                                       \
         int __p;                                                         \
                                                                          \
-        for (__m = 1 << ((size) - 1), __p = 0;                           \
+        for (__m = 1U << ((size) - 1), __p = 0;                          \
              __p < (size);                                               \
              __p += 2, __m >>= 2, (mcmsk) <<= 2, (trmsk) <<= 2) {        \
             uint8_t __c, __t;                                               \
