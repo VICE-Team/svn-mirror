@@ -4506,7 +4506,7 @@ Enable saving of the battery-backed real time clock data.
 
 @table @code
 
-@vindex -swapjoysticks, +swapjoysticks
+@findex -swapjoysticks, +swapjoysticks
 @item -swapjoysticks
 @item +swapjoysticks
 Swap/do not swap the first two joysticks/controllers.
@@ -13298,7 +13298,7 @@ Specifies the start address for the ninth SID chip
 0xDFC0, 0xDFE0)
 
 @findex -sid10address
-@item -sid810ddress @code{ADDRESS}
+@item -sid10address @code{ADDRESS}
 Specifies the start address for the tenth SID chip
 (@code{Sid10AddressStart})
 (x64, x64sc, xscpu64, x128 and vsid only).
@@ -13414,17 +13414,17 @@ Boolean specifying whether raw debug output is enabled. When enabled, the raw -
  not downsampled - audio data is written to a file called resid.raw in the current
  working directory.
 
-@findex -residfp6581filtercurve
-@item -residfp6581filtercurve <number>
-reSIDfp filter curve setting for 6581 (0..1000).
+@findex -resid6581filtercurve
+@item -resid6581filtercurve <number>
+reSID filter curve setting for 6581 (0..1000).
 
-@findex -residfp6581filterrange
-@item -residfp6581filterrange <number>
-reSIDfp filter range setting for 6581 (0..1000).
+@findex -resid6581filterrange
+@item -resid6581filterrange <number>
+reSID filter range setting for 6581 (0..1000).
 
-@findex -residfp8580filtercurve
-@item -residfp8580filtercurve <number>
-reSIDfp filter curve setting for 8580 (0..1000).
+@findex -resid8580filtercurve
+@item -resid8580filtercurve <number>
+reSID filter curve setting for 8580 (0..1000).
 
 @findex -residcombinedwaveformstrength
 @item -residcombinedwaveformstrength <number>
