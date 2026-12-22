@@ -1588,8 +1588,8 @@ void uidrive_menu_create(int has_driveport)
 
         /* disable drive reset menu items */
         for (i = 0; i < 4; i++) {
-            reset_menu[7 + (i * 2) + 0].status = MENU_STATUS_INACTIVE;
-            reset_menu[7 + (i * 2) + 1].status = MENU_STATUS_INACTIVE;
+            reset_menu[7 + i].status = MENU_STATUS_INACTIVE;
+            reset_menu[11 + i].status = MENU_STATUS_INACTIVE;
         }
     } else {
 
@@ -1650,8 +1650,10 @@ void uidrive_menu_create(int has_driveport)
             if (drive_get_type_by_devnr(8 + i) == DRIVE_TYPE_CMDHD) {
                 d0 = MENU_STATUS_ACTIVE;
             }
-            reset_menu[7 + (i * 2) + 0].status = d0;
-            reset_menu[7 + (i * 2) + 1].status = d0;
+            /* 7..10 are the config mode resets for drives 8-11,
+             * 11-14 are installation mode */
+            reset_menu[7 + i].status = d0;
+            reset_menu[11 + i].status = d0;
         }
     }
 }
